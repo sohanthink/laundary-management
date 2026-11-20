@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { DateRangeForm, quickRanges } from "@/components/date-range-form";
+import { MoneySummary } from "@/components/money-summary";
 import { LinkButton } from "@/components/ui/link-button";
 import { Badge, Card, Empty, PageHeader, Stat, Table, Td, Th } from "@/components/ui/layout";
 import { endOfLocalDay, formatDateTime, rangeFromParams, startOfLocalDay } from "@/server/dates";
@@ -19,19 +20,11 @@ export default async function AdminDashboardPage({ searchParams }: PageProps<"/a
 
   return (
     <>
-      <PageHeader
-        title="Dashboard"
-        description="Today's picture of pieces, money and activity."
-        actions={
-          <>
-            <LinkButton href="/admin/send" variant="primary">
-              Send
-            </LinkButton>
-            <LinkButton href="/admin/collect">Collect</LinkButton>
-            <LinkButton href="/admin/payments">Payment</LinkButton>
-          </>
-        }
-      />
+      <PageHeader title="Overview" description="Money and pieces. Opened from System, not from Daily." />
+
+      <div className="mb-6">
+        <MoneySummary />
+      </div>
 
       <Card title="Earnings and profit" className="mb-6">
         <div className="mb-4">

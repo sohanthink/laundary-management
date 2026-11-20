@@ -694,4 +694,6 @@ export const it: Record<string, string> = {
   Spent: "Speso",
   "Earned − Spent": "Guadagnato − Speso",
   Loss: "Perdita",
+  "Money and pieces": "Soldi e capi",
+  "Money and pieces. Opened from System, not from Daily.": "Soldi e capi. Si apre da Sistema, non da Giornaliero.",
 };

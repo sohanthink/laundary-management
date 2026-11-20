@@ -49,7 +49,6 @@ export const SECTIONS: Record<SectionKey, { label: string; tiles: TileDef[] }> =
       { href: "/admin/invoices", label: "Invoices", icon: FileText, tone: "money" },
       { href: "/admin/payments", label: "Payments", icon: Wallet },
       { href: "/admin/expenses", label: "Expenses", icon: Receipt },
-      { href: "/admin/overview", label: "Overview", icon: Gauge },
       { href: "/admin/audit/yearly", label: "Yearly audit", icon: BarChart3 },
       { href: "/admin/audit", label: "Client audit", icon: Search },
       { href: "/admin/audit/long-held", label: "Long-held items", icon: Hourglass },
@@ -68,6 +67,7 @@ export const SECTIONS: Record<SectionKey, { label: string; tiles: TileDef[] }> =
   system: {
     label: "System",
     tiles: [
+      { href: "/admin/overview", label: "Overview", icon: Gauge, tone: "dark", hint: "Money and pieces" },
       { href: "/change-password", label: "Change password", icon: KeyRound },
       { href: "/admin/audit/log", label: "Activity log", icon: ListChecks },
     ],
