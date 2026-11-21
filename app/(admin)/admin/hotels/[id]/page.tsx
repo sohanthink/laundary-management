@@ -65,62 +65,7 @@ export default async function HotelProfilePage({ params, searchParams }: PagePro
         <Stat label="Their items with us" value={itemsWithUs} />
       </div>
 
-      <div className="mb-6 flex flex-wrap gap-2">
-        <Modal trigger="Record payment" title={`${t("Payment from")} ${hotel.name}`}>
-          <ActionForm action={recordPayment} submitLabel="Record payment">
-            <input type="hidden" name="hotelId" value={hotel.id} />
-            <PaymentFields />
-          </ActionForm>
-        </Modal>
-        <Modal
-          trigger="Adjustment"
-          title="Add an adjustment"
-          triggerVariant="secondary"
-          description="For corrections or a special discount. Always explain why."
-        >
-          <ActionForm action={addAdjustment} submitLabel="Add adjustment">
-            <input type="hidden" name="hotelId" value={hotel.id} />
-            <Field label="Type" name="direction">
-              <Select name="direction" defaultValue="DECREASE">
-                <Option value="DECREASE">Reduce the due (discount, correction)</Option>
-                <Option value="INCREASE">Increase the due (missed charge)</Option>
-              </Select>
-            </Field>
-            <TextField label="Amount (€)" name="amount" inputMode="decimal" required />
-            <TextField label="Date" name="date" type="date" defaultValue={todayIso()} required />
-            <TextField label="Reason" name="note" required />
-          </ActionForm>
-        </Modal>
-        <Modal trigger="Edit hotel" title="Edit hotel" triggerVariant="secondary">
-          <ActionForm action={updateHotel} submitLabel="Save" resetOnSuccess={false}>
-            <input type="hidden" name="id" value={hotel.id} />
-            <HotelFields hotel={hotel} />
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name="isActive" defaultChecked={hotel.isActive} className="size-4 accent-(--teal)" />
-              {t("Active")}
-            </label>
-          </ActionForm>
-        </Modal>
-      </div>
-
       <div className="space-y-6">
-        <Card title="Statement" actions={<DateRangeForm from={range.from} to={range.to} />}>
-          <StatementTable
-            statement={statement}
-            sendHref={(sendId) => `/admin/send/${sendId}`}
-            actions={(row) =>
-              row.type !== "CHARGE" && !(row.type === "ADJUSTMENT" && row.sendId) ? (
-                <Modal trigger="Void" title="Void entry" triggerVariant="ghost" triggerSize="sm">
-                  <ActionForm action={voidLedgerEntry} submitLabel="Void" submitVariant="danger">
-                    <input type="hidden" name="id" value={row.id} />
-                    <TextField label="Reason" name="reason" required />
-                  </ActionForm>
-                </Modal>
-              ) : null
-            }
-          />
-        </Card>
-
         <div className="grid gap-6 lg:grid-cols-2">
           <Card title="Your products: sent and back">
             <TrackingTable tracking={tracking} />
@@ -130,25 +75,98 @@ export default async function HotelProfilePage({ params, searchParams }: PagePro
           </Card>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-2">
-          <Card title="Agreed prices" actions={<LinkButton href={`/admin/hotels/${hotel.id}/prices`} size="sm">Edit prices</LinkButton>}>
-            <PricesTable prices={prices} />
-          </Card>
-          <Card title="Recent sends" actions={<LinkButton href={`/admin/audit/hotels/${hotel.id}`} size="sm" variant="ghost">All activity</LinkButton>}>
-            <SendsTable sends={sends} href={(sendId) => `/admin/send/${sendId}`} />
-          </Card>
-        </div>
-
-        <Card title="Details">
-          <dl className="grid gap-3 text-sm sm:grid-cols-3">
-            <Detail label="Email" value={hotel.email} />
-            <Detail label="Phone" value={hotel.phone} />
-            <Detail label="Tax no." value={hotel.taxNo} />
-            <Detail label="Trade license" value={hotel.tradeLicense} />
-            <Detail label="Owner email" value={hotel.customer.user.email} />
-            <Detail label="Owner phone" value={hotel.customer.phone} />
-          </dl>
+        <Card title="Agreed prices" actions={<LinkButton href={`/admin/hotels/${hotel.id}/prices`} size="sm">Edit prices</LinkButton>}>
+          <PricesTable prices={prices} />
         </Card>
+
+        <details className="group rounded-3xl border border-(--line) bg-white open:shadow-[0_8px_30px_rgba(20,38,31,0.04)]">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 text-base font-semibold sm:px-6 [&::-webkit-details-marker]:hidden">
+            <span>{t("More: statement, payments, details")}</span>
+            <span className="rounded-xl border border-(--line) px-3 py-1.5 text-sm font-medium text-(--muted) group-open:border-(--teal) group-open:text-(--teal)">
+              <span className="group-open:hidden">{t("Show")}</span>
+              <span className="hidden group-open:inline">{t("Hide")}</span>
+            </span>
+          </summary>
+
+          <div className="space-y-6 border-t border-(--line) px-5 py-5 sm:px-6">
+            <div className="flex flex-wrap gap-2">
+              <Modal trigger="Record payment" title={`${t("Payment from")} ${hotel.name}`}>
+                <ActionForm action={recordPayment} submitLabel="Record payment">
+                  <input type="hidden" name="hotelId" value={hotel.id} />
+                  <PaymentFields />
+                </ActionForm>
+              </Modal>
+              <Modal
+                trigger="Adjustment"
+                title="Add an adjustment"
+                triggerVariant="secondary"
+                description="For corrections or a special discount. Always explain why."
+              >
+                <ActionForm action={addAdjustment} submitLabel="Add adjustment">
+                  <input type="hidden" name="hotelId" value={hotel.id} />
+                  <Field label="Type" name="direction">
+                    <Select name="direction" defaultValue="DECREASE">
+                      <Option value="DECREASE">Reduce the due (discount, correction)</Option>
+                      <Option value="INCREASE">Increase the due (missed charge)</Option>
+                    </Select>
+                  </Field>
+                  <TextField label="Amount (€)" name="amount" inputMode="decimal" required />
+                  <TextField label="Date" name="date" type="date" defaultValue={todayIso()} required />
+                  <TextField label="Reason" name="note" required />
+                </ActionForm>
+              </Modal>
+              <Modal trigger="Edit hotel" title="Edit hotel" triggerVariant="secondary">
+                <ActionForm action={updateHotel} submitLabel="Save" resetOnSuccess={false}>
+                  <input type="hidden" name="id" value={hotel.id} />
+                  <HotelFields hotel={hotel} />
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" name="isActive" defaultChecked={hotel.isActive} className="size-4 accent-(--teal)" />
+                    {t("Active")}
+                  </label>
+                </ActionForm>
+              </Modal>
+            </div>
+
+            <Card title="Statement" actions={<DateRangeForm from={range.from} to={range.to} />}>
+              <StatementTable
+                statement={statement}
+                sendHref={(sendId) => `/admin/send/${sendId}`}
+                actions={(row) =>
+                  row.type !== "CHARGE" && !(row.type === "ADJUSTMENT" && row.sendId) ? (
+                    <Modal trigger="Void" title="Void entry" triggerVariant="ghost" triggerSize="sm">
+                      <ActionForm action={voidLedgerEntry} submitLabel="Void" submitVariant="danger">
+                        <input type="hidden" name="id" value={row.id} />
+                        <TextField label="Reason" name="reason" required />
+                      </ActionForm>
+                    </Modal>
+                  ) : null
+                }
+              />
+            </Card>
+
+            <Card
+              title="Recent sends"
+              actions={
+                <LinkButton href={`/admin/audit/hotels/${hotel.id}`} size="sm" variant="ghost">
+                  All activity
+                </LinkButton>
+              }
+            >
+              <SendsTable sends={sends} href={(sendId) => `/admin/send/${sendId}`} />
+            </Card>
+
+            <Card title="Details">
+              <dl className="grid gap-3 text-sm sm:grid-cols-3">
+                <Detail label="Email" value={hotel.email} />
+                <Detail label="Phone" value={hotel.phone} />
+                <Detail label="Tax no." value={hotel.taxNo} />
+                <Detail label="Trade license" value={hotel.tradeLicense} />
+                <Detail label="Owner email" value={hotel.customer.user.email} />
+                <Detail label="Owner phone" value={hotel.customer.phone} />
+              </dl>
+            </Card>
+          </div>
+        </details>
       </div>
     </>
   );

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PrintButton } from "@/components/print-button";
+import { ReceiptPaper, ReceiptRow, ReceiptTotals } from "@/components/receipt";
 import { ActionForm } from "@/components/ui/action-form";
 import { TextField } from "@/components/ui/field";
 import { Badge } from "@/components/ui/layout";
@@ -46,8 +47,7 @@ export default async function CounterReceiptPage({ params }: PageProps<"/admin/c
         )}
       </div>
 
-      {/* Narrow receipt: fits 80 mm till paper. */}
-      <article className="mx-auto w-full max-w-sm rounded-2xl border border-(--line) bg-white p-5 font-mono text-sm print:max-w-[72mm] print:rounded-none print:border-0 print:p-0">
+      <ReceiptPaper>
         <p className="text-center text-base font-bold">{company["company.name"] || "an-nafi"}</p>
         {company["company.phone"] && <p className="text-center">{company["company.phone"]}</p>}
         <p className="mt-2 text-center text-lg font-bold">
@@ -81,26 +81,17 @@ export default async function CounterReceiptPage({ params }: PageProps<"/admin/c
             </div>
           ))}
         </div>
-        <div className="mt-2 space-y-0.5 border-t-2 border-dashed border-(--ink) pt-2">
-          <Row label={t("Total")} value={formatMoney(sale.total)} strong />
+        <ReceiptTotals>
+          <ReceiptRow label={t("Total")} value={formatMoney(sale.total)} strong />
           {sale.payments.map((p) => (
-            <Row key={p.id} label={`${t("Paid")} (${t(METHOD_LABEL[p.method])})`} value={formatMoney(p.amount)} />
+            <ReceiptRow key={p.id} label={`${t("Paid")} (${t(METHOD_LABEL[p.method])})`} value={formatMoney(p.amount)} />
           ))}
-          {paidNow === 0 && <Row label={t("Paid")} value={formatMoney(0)} />}
-          <Row label={t("Total due now")} value={formatMoney(due)} strong />
-        </div>
+          {paidNow === 0 && <ReceiptRow label={t("Paid")} value={formatMoney(0)} />}
+          <ReceiptRow label={t("Total due now")} value={formatMoney(due)} strong />
+        </ReceiptTotals>
         {sale.note && <p className="mt-2 border-t border-dashed border-(--muted) pt-2">{sale.note}</p>}
         {sale.voidReason && <p className="mt-2 text-red-700">{t("Void reason")}: {sale.voidReason}</p>}
-      </article>
-    </div>
-  );
-}
-
-function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
-  return (
-    <div className={`flex justify-between gap-3 ${strong ? "font-bold" : ""}`}>
-      <span>{label}</span>
-      <span className="tabular-nums">{value}</span>
+      </ReceiptPaper>
     </div>
   );
 }

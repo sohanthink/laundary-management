@@ -18,7 +18,7 @@ export default async function SendPage({ searchParams }: PageProps<"/admin/send"
   );
 
   if (!hotelId) return chooser();
-  const { hotel, rows, itemRows, products, due } = await getSendScreen(hotelId);
+  const { hotel, rows, itemRows, due } = await getSendScreen(hotelId);
   if (!hotel) return chooser();
 
   // Shown even without a deal: the hotel may only send its own pieces to wash.
@@ -29,7 +29,6 @@ export default async function SendPage({ searchParams }: PageProps<"/admin/send"
         hotel={{ id: hotel.id, name: hotel.name }}
         rows={rows}
         itemRows={itemRows}
-        products={products}
         due={due}
       />
     </ClientOnly>

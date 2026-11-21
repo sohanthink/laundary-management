@@ -1,24 +1,35 @@
 "use client";
 
-import { PackageOpen, Store, Truck, type LucideIcon } from "lucide-react";
+import { Building2, Store, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useT } from "@/components/i18n-provider";
 
-const ACTIONS: { href: string; label: string; icon: LucideIcon; color: string }[] = [
-  { href: "/admin/send", label: "Send", icon: Truck, color: "bg-(--teal) hover:bg-(--teal-dark)" },
-  { href: "/admin/collect", label: "Collect", icon: PackageOpen, color: "bg-(--teal) hover:bg-(--teal-dark)" },
-  { href: "/admin/counter", label: "Counter", icon: Store, color: "bg-(--walkin) hover:bg-(--walkin-dark)" },
+const ACTIONS: { href: string; label: string; icon: LucideIcon; color: string; match: (path: string) => boolean }[] = [
+  {
+    href: "/admin/send",
+    label: "Hotel",
+    icon: Building2,
+    color: "bg-(--teal) hover:bg-(--teal-dark)",
+    match: (path) => path === "/admin/send" || path.startsWith("/admin/send/") || path === "/admin/collect" || path.startsWith("/admin/collect/"),
+  },
+  {
+    href: "/admin/counter",
+    label: "Counter",
+    icon: Store,
+    color: "bg-(--walkin) hover:bg-(--walkin-dark)",
+    match: (path) => path === "/admin/counter" || path.startsWith("/admin/counter/"),
+  },
 ];
 
-/** The daily screens, always one tap away in the top bar. The current one is outlined. */
+/** Hotel (send + collect) and Counter, always one tap away in the top bar. */
 export function QuickActions() {
   const t = useT();
   const pathname = usePathname();
   return (
-    <nav aria-label={t("Daily")} className="grid grid-cols-3 gap-2 max-md:order-last max-md:w-full md:flex">
-      {ACTIONS.map(({ href, label, icon: Icon, color }) => {
-        const current = pathname === href || pathname.startsWith(`${href}/`);
+    <nav aria-label={t("Daily")} className="grid grid-cols-2 gap-2 max-md:order-last max-md:w-full md:flex">
+      {ACTIONS.map(({ href, label, icon: Icon, color, match }) => {
+        const current = match(pathname);
         return (
           <Link
             key={href}

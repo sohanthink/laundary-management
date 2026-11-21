@@ -13,13 +13,13 @@ export async function getCollectScreen(hotelId: string | undefined) {
   const hotel = await db.hotel.findUnique({ where: { id: hotelId } });
   if (!hotel) return empty;
 
-  const [tracks, itemTracks, allProducts, deal, lastPrices, due] = await Promise.all([
+  const [tracks, itemTracks, catalog, deal, lastPrices, due] = await Promise.all([
     getProductTracking(db, hotelId),
     getItemTracking(db, hotelId),
     db.product.findMany({
       where: { isActive: true },
-      orderBy: { name: "asc" },
-      select: { id: true, name: true, photoPath: true },
+      orderBy: [{ category: { name: "asc" } }, { name: "asc" }],
+      select: { id: true, name: true, photoPath: true, category: { select: { name: true } } },
     }),
     activePrices(db, hotelId),
     lastChargedPrices(db, hotelId),
@@ -27,39 +27,37 @@ export async function getCollectScreen(hotelId: string | undefined) {
   ]);
 
   const held = tracks.filter((t) => t.atHotel > 0);
-  const products = await db.product.findMany({
-    where: { id: { in: held.map((t) => t.productId) } },
-    select: { id: true, name: true, photoPath: true, category: { select: { name: true } } },
-  });
-  const product = new Map(products.map((p) => [p.id, p]));
+  const product = new Map(catalog.map((p) => [p.id, p]));
   const agreed = new Map(deal.map((p) => [p.productId, p.agreedPrice]));
 
   const rows = held
-    .map((t) => ({
-      productId: t.productId,
-      name: product.get(t.productId)?.name ?? "",
-      category: product.get(t.productId)?.category.name ?? "",
-      photoPath: product.get(t.productId)?.photoPath ?? null,
-      atHotel: t.atHotel,
-      creditPrice: lastPrices.get(t.productId) ?? agreed.get(t.productId) ?? 0,
-    }))
+    .map((t) => {
+      const p = product.get(t.productId);
+      return {
+        productId: t.productId,
+        name: p?.name ?? "",
+        category: p?.category.name ?? "",
+        photoPath: p?.photoPath ?? null,
+        atHotel: t.atHotel,
+        creditPrice: lastPrices.get(t.productId) ?? agreed.get(t.productId) ?? 0,
+      };
+    })
+    .filter((r) => r.name)
     .sort((a, b) => a.name.localeCompare(b.name));
 
-  // Tiles for picking up the hotel's own pieces: all our product types, plus
-  // "Other" names already used for this hotel. New "Other" names are typed on screen.
+  // Pick up hotel pieces to wash: same base product catalog (not a profile list).
   const withUs = new Map(itemTracks.map((t) => [t.key, t.withUs]));
-  const itemRows = [
-    ...allProducts.map((p) => ({
-      key: itemKey(p.id, p.name),
+  const itemRows = catalog.map((p) => {
+    const key = itemKey(p.id, p.name);
+    return {
+      key,
       productId: p.id as string | null,
       name: p.name,
+      category: p.category.name,
       photoPath: p.photoPath,
-      withUs: withUs.get(itemKey(p.id, p.name)) ?? 0,
-    })),
-    ...itemTracks
-      .filter((t) => !t.productId)
-      .map((t) => ({ key: t.key, productId: null, name: t.name, photoPath: null, withUs: t.withUs })),
-  ];
+      withUs: withUs.get(key) ?? 0,
+    };
+  });
 
   return { hotel, rows, itemRows, due };
 }

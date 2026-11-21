@@ -1,29 +1,51 @@
 "use client";
 
 import { ArrowLeft } from "lucide-react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { findActive } from "@/components/admin-sections";
 import { useT } from "@/components/i18n-provider";
 
 /**
- * Goes to the previous screen. When there is none (page opened directly),
- * goes to the HOME section the page belongs to.
+ * Goes one step up in the app. Hidden when that step is Daily HOME —
+ * staff already have the HOME button for that.
  */
 export function BackButton({ homeHref }: { homeHref: string }) {
   const t = useT();
   const router = useRouter();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
 
-  if (pathname === homeHref) return null;
+  const onHome = pathname === homeHref;
+
+  function parentHref(): string {
+    // Office / Setup / System on HOME → Daily
+    if (onHome) return homeHref;
+
+    // Send / Collect for one hotel → hotel list
+    if ((pathname === "/admin/send" || pathname === "/admin/collect") && searchParams.get("hotel")) {
+      return pathname;
+    }
+
+    // Send / Collect hotel list, or Counter → Daily
+    if (pathname === "/admin/send" || pathname === "/admin/collect" || pathname === "/admin/counter") {
+      return homeHref;
+    }
+
+    const menu = homeHref === "/admin" ? findActive(pathname)?.section : undefined;
+    return menu && menu !== "daily" ? `${homeHref}?s=${menu}` : homeHref;
+  }
+
+  const parent = parentHref();
+  // No Back when the only useful step is HOME (Daily, or the Hotel/Counter entry screens).
+  if (parent === homeHref) return null;
 
   function goBack() {
-    const cameFromApp = document.referrer.startsWith(window.location.origin) && window.history.length > 1;
-    if (cameFromApp) {
-      router.back();
+    // Same path with different query (e.g. /admin/send?hotel=… → /admin/send) needs an explicit URL.
+    if (parent === pathname || parent.startsWith(`${pathname}?`)) {
+      window.location.assign(parent);
       return;
     }
-    const section = homeHref === "/admin" ? findActive(pathname)?.section : undefined;
-    router.push(section && section !== "daily" ? `${homeHref}?s=${section}` : homeHref);
+    router.push(parent);
   }
 
   return (

@@ -5,7 +5,7 @@ import { SendReceipt } from "@/components/send-receipt";
 import { ActionForm } from "@/components/ui/action-form";
 import { LinkButton } from "@/components/ui/link-button";
 import { TextField } from "@/components/ui/field";
-import { Card, PageHeader } from "@/components/ui/layout";
+import { PageHeader } from "@/components/ui/layout";
 import { Modal } from "@/components/ui/modal";
 import { isEmailConfigured } from "@/server/email";
 import { voidSend } from "@/server/modules/send/actions";
@@ -57,9 +57,7 @@ export default async function SendReceiptPage({ params, searchParams }: PageProp
           </>
         }
       />
-      <Card>
-        <SendReceipt send={send} />
-      </Card>
+      <SendReceipt send={send} />
     </>
   );
 }

@@ -5,7 +5,9 @@ import Link from "next/link";
 import { startTransition, useActionState, useState } from "react";
 import { useT } from "@/components/i18n-provider";
 import { BAR_BUTTON } from "@/components/pos/bar";
+import { CategoryGrid } from "@/components/pos/category-grid";
 import { clearDraft, draftKey, loadDraft, useSaveDraft } from "@/components/pos/draft";
+import { CalculatorButton, FloatingKeypad } from "@/components/pos/floating-keypad";
 import { applyKey, Keypad } from "@/components/pos/keypad";
 import { ModeToggle } from "@/components/pos/mode-toggle";
 import { ProductTile } from "@/components/pos/product-tile";
@@ -18,8 +20,8 @@ import { formatMoney, isMoneyInput, toCents, toMoneyInput } from "@/server/money
 import { collectFromHotel } from "@/server/modules/collect/actions";
 
 type Row = { productId: string; name: string; category: string; photoPath: string | null; atHotel: number; creditPrice: number };
-/** One kind of the hotel's own pieces: one of our product types, or an "Other" name. */
-type ItemRow = { key: string; productId: string | null; name: string; photoPath: string | null; withUs: number };
+/** Base-catalog product the hotel is handing over to wash. */
+type ItemRow = { key: string; productId: string | null; name: string; category: string; photoPath: string | null; withUs: number };
 
 type Mode = "returned" | "rejected" | "items";
 
@@ -28,7 +30,6 @@ type CollectDraft = {
   rejected: Record<string, number>;
   creditEdits: Record<string, string>;
   itemQty: Record<string, number>;
-  extraItems: ItemRow[];
   note: string;
 };
 type Selected = { kind: Mode; id: string } | null;
@@ -45,7 +46,6 @@ export function CollectPos({
   due: number;
 }) {
   const t = useT();
-  // Unfinished list for this hotel, saved in the browser (rendered client-only).
   const storageKey = draftKey("collect", hotel.id);
   const [draft] = useState(() => loadDraft<CollectDraft>(storageKey));
   const [restored, setRestored] = useState(draft !== null);
@@ -53,12 +53,10 @@ export function CollectPos({
   const [rejected, setRejected] = useState<Record<string, number>>(draft?.rejected ?? {});
   const [creditEdits, setCreditEdits] = useState<Record<string, string>>(draft?.creditEdits ?? {});
   const [itemQty, setItemQty] = useState<Record<string, number>>(draft?.itemQty ?? {});
-  const [extraItems, setExtraItems] = useState<ItemRow[]>(draft?.extraItems ?? []);
-  const [otherOpen, setOtherOpen] = useState(false);
-  const [otherName, setOtherName] = useState("");
   const [mode, setMode] = useState<Mode>(rows.length > 0 ? "returned" : "items");
   const [selected, setSelected] = useState<Selected>(null);
   const [padMode, setPadMode] = useState<"qty" | "credit">("qty");
+  const [padOpen, setPadOpen] = useState(false);
   const [buffer, setBuffer] = useState("");
   const [noteOpen, setNoteOpen] = useState(false);
   const [note, setNote] = useState(draft?.note ?? "");
@@ -68,7 +66,6 @@ export function CollectPos({
     setRejected({});
     setCreditEdits({});
     setItemQty({});
-    setExtraItems([]);
     setNote("");
     setSelected(null);
     setBuffer("");
@@ -91,8 +88,7 @@ export function CollectPos({
 
   const returnedLines = rows.filter((r) => (returned[r.productId] ?? 0) > 0);
   const rejectedLines = rows.filter((r) => (rejected[r.productId] ?? 0) > 0);
-  const allItems = [...itemRows, ...extraItems.filter((e) => !itemRows.some((r) => r.key === e.key))];
-  const itemLines = allItems.filter((r) => (itemQty[r.key] ?? 0) > 0);
+  const itemLines = itemRows.filter((r) => (itemQty[r.key] ?? 0) > 0);
   const totalCredit = rejectedLines.reduce((s, r) => s + creditCents(r) * (rejected[r.productId] ?? 0), 0);
   const backPieces =
     returnedLines.reduce((s, r) => s + (returned[r.productId] ?? 0), 0) +
@@ -101,7 +97,7 @@ export function CollectPos({
 
   useSaveDraft(
     storageKey,
-    { returned, rejected, creditEdits, itemQty, extraItems, note } satisfies CollectDraft,
+    { returned, rejected, creditEdits, itemQty, note } satisfies CollectDraft,
     backPieces + itemPieces > 0 && !pending,
     state,
   );
@@ -113,10 +109,6 @@ export function CollectPos({
     return itemQty[target.id] ?? 0;
   }
 
-  /**
-   * Sets a count, never letting returned + rejected go above what the hotel holds.
-   * Rejected pieces are taken out of "returned" when needed (after "All back").
-   */
   function setCount(target: Selected, value: number) {
     if (!target) return;
     let n = Math.max(0, Math.min(99999, value));
@@ -141,6 +133,7 @@ export function CollectPos({
     setSelected(next);
     setBuffer("");
     setPadMode("qty");
+    if (next) setPadOpen(true);
   }
 
   function tap(id: string) {
@@ -192,12 +185,12 @@ export function CollectPos({
   const modeTabs: { key: Mode; label: string; show: boolean }[] = [
     { key: "returned", label: "Used, returned", show: rows.length > 0 },
     { key: "rejected", label: "Rejected (not perfect)", show: rows.length > 0 },
-    { key: "items", label: "Their items to wash", show: true },
+    { key: "items", label: "Wash", show: true },
   ];
 
   const selectedName =
     selected?.kind === "items"
-      ? allItems.find((r) => r.key === selected.id)?.name
+      ? itemRows.find((r) => r.key === selected.id)?.name
       : rows.find((r) => r.productId === selected?.id)?.name;
 
   return (
@@ -213,7 +206,7 @@ export function CollectPos({
           </div>
         )}
       </div>
-      <div className="grid gap-4 md:grid-cols-[200px_1fr_184px] lg:grid-cols-[minmax(240px,300px)_1fr_220px] xl:grid-cols-[minmax(260px,320px)_1fr_250px]">
+      <div className="grid gap-4 md:grid-cols-[minmax(240px,320px)_1fr]">
         <section className="order-2 flex flex-col rounded-3xl border border-(--line) bg-white md:order-1" aria-label={t("Collect list")}>
           <div className="border-b border-(--line) px-4 py-3">
             <p className="text-xs uppercase tracking-wider text-(--muted)">{t("Collect from")}</p>
@@ -291,34 +284,34 @@ export function CollectPos({
           </div>
 
           {mode === "items" ? (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(124px,1fr))] gap-2">
-              {allItems.map((r) => (
-                <ProductTile
-                  key={r.key}
-                  name={r.name}
-                  info={r.withUs > 0 ? t("Already with us: {count}", { count: r.withUs }) : undefined}
-                  photoPath={r.photoPath}
-                  count={itemQty[r.key] ?? 0}
-                  selected={selected?.kind === "items" && selected.id === r.key}
-                  onTap={() => tap(r.key)}
-                />
-              ))}
-              <button
-                type="button"
-                onClick={() => setOtherOpen(true)}
-                className="flex min-h-24 items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-(--line) bg-white p-2.5 text-sm font-semibold text-(--teal) hover:border-(--teal)"
-              >
-                <Plus className="size-5" aria-hidden />
-                {t("Other item")}
-              </button>
-            </div>
+            itemRows.length === 0 ? (
+              <p className="rounded-2xl border border-dashed border-(--line) bg-white p-8 text-center text-(--muted)">
+                {t("No products yet. Add products under Catalog.")}
+              </p>
+            ) : (
+              <CategoryGrid
+                items={itemRows}
+                renderItem={(r) => (
+                  <ProductTile
+                    key={r.key}
+                    name={r.name}
+                    info={r.withUs > 0 ? t("Already with us: {count}", { count: r.withUs }) : undefined}
+                    photoPath={r.photoPath}
+                    count={itemQty[r.key] ?? 0}
+                    selected={selected?.kind === "items" && selected.id === r.key}
+                    onTap={() => tap(r.key)}
+                  />
+                )}
+              />
+            )
           ) : rows.length === 0 ? (
             <p className="rounded-2xl border border-dashed border-(--line) bg-white p-8 text-center text-(--muted)">
               {t("This hotel doesn't hold any of your products right now.")}
             </p>
           ) : (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(124px,1fr))] gap-2">
-              {rows.map((r) => (
+            <CategoryGrid
+              items={rows}
+              renderItem={(r) => (
                 <ProductTile
                   key={r.productId}
                   name={r.name}
@@ -328,50 +321,70 @@ export function CollectPos({
                   selected={selected?.kind === mode && selected.id === r.productId}
                   onTap={() => tap(r.productId)}
                 />
-              ))}
-            </div>
-          )}
-
-          </section>
-
-        {/* Number pad column */}
-        <section className="order-2 space-y-3 self-start rounded-3xl border border-(--line) bg-white p-3 md:sticky md:top-24 md:order-3">
-            <div className="space-y-3">
-              <p className="min-h-10 text-sm leading-snug text-(--muted)">
-                {selected ? (
-                  <>
-                    {t("Selected")}: <span className="font-semibold text-(--ink)">{selectedName}</span>
-                  </>
-                ) : (
-                  t("Tap a line or tile, then type the quantity.")
-                )}
-              </p>
-              {selected?.kind === "rejected" && (
-                <div className="grid grid-cols-2 gap-2">
-                  <PadTab active={padMode === "qty"} onClick={() => { setPadMode("qty"); setBuffer(""); }}>
-                    {t("Quantity")}
-                  </PadTab>
-                  <PadTab active={padMode === "credit"} onClick={() => { setPadMode("credit"); setBuffer(""); }}>
-                    {t("Credit / pc")}
-                  </PadTab>
-                </div>
               )}
-              <div className="grid grid-cols-3 gap-2">
-                <Button size="lg" variant="secondary" className="px-0" disabled={!selected} onClick={() => setCount(selected, countOf(selected) - 1)} aria-label={t("One less")}>
-                  <Minus className="size-5" aria-hidden />
-                </Button>
-                <Button size="lg" variant="secondary" className="px-0" disabled={!selected} onClick={() => setCount(selected, countOf(selected) + 1)} aria-label={t("One more")}>
-                  <Plus className="size-5" aria-hidden />
-                </Button>
-                <Button size="lg" variant="secondary" className="px-0" disabled={!selected} onClick={() => { setCount(selected, 0); select(null); }} aria-label={t("Remove")}>
-                  <Trash2 className="size-5" aria-hidden />
-                </Button>
-              </div>
-              <FormMessage state={state} />
-            </div>
-            <Keypad onKey={onKey} allowDecimal={padMode === "credit"} disabled={!selected} />
+            />
+          )}
         </section>
       </div>
+
+      <FloatingKeypad open={padOpen} onClose={() => setPadOpen(false)}>
+        <div className="space-y-3">
+          <p className="min-h-10 text-sm leading-snug text-(--muted)">
+            {selected ? (
+              <>
+                {t("Selected")}: <span className="font-semibold text-(--ink)">{selectedName}</span>
+              </>
+            ) : (
+              t("Tap a line or tile, then type the quantity.")
+            )}
+          </p>
+          {selected?.kind === "rejected" && (
+            <div className="grid grid-cols-2 gap-2">
+              <PadTab
+                active={padMode === "qty"}
+                onClick={() => {
+                  setPadMode("qty");
+                  setBuffer("");
+                }}
+              >
+                {t("Quantity")}
+              </PadTab>
+              <PadTab
+                active={padMode === "credit"}
+                onClick={() => {
+                  setPadMode("credit");
+                  setBuffer("");
+                }}
+              >
+                {t("Credit / pc")}
+              </PadTab>
+            </div>
+          )}
+          <div className="grid grid-cols-3 gap-2">
+            <Button size="lg" variant="secondary" className="px-0" disabled={!selected} onClick={() => setCount(selected, countOf(selected) - 1)} aria-label={t("One less")}>
+              <Minus className="size-5" aria-hidden />
+            </Button>
+            <Button size="lg" variant="secondary" className="px-0" disabled={!selected} onClick={() => setCount(selected, countOf(selected) + 1)} aria-label={t("One more")}>
+              <Plus className="size-5" aria-hidden />
+            </Button>
+            <Button
+              size="lg"
+              variant="secondary"
+              className="px-0"
+              disabled={!selected}
+              onClick={() => {
+                setCount(selected, 0);
+                select(null);
+              }}
+              aria-label={t("Remove")}
+            >
+              <Trash2 className="size-5" aria-hidden />
+            </Button>
+          </div>
+          <FormMessage state={state} />
+        </div>
+        <Keypad onKey={onKey} allowDecimal={padMode === "credit"} disabled={!selected} />
+      </FloatingKeypad>
 
       <div className="no-print fixed inset-x-0 bottom-0 z-20 border-t border-(--line) bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-2 px-4 py-3 sm:px-6">
@@ -389,10 +402,12 @@ export function CollectPos({
             <NotebookPen className="size-5" aria-hidden />
             {t("Note")}
           </Button>
+          <CalculatorButton open={padOpen} onClick={() => setPadOpen((v) => !v)} />
           <div className="ml-auto flex gap-2">
             <Button
               size="lg"
-              variant="danger" className={BAR_BUTTON}
+              variant="danger"
+              className={BAR_BUTTON}
               disabled={pending}
               onClick={() => {
                 if (backPieces + itemPieces === 0 || window.confirm(t("Clear the whole list?"))) reset();
@@ -407,32 +422,6 @@ export function CollectPos({
           </div>
         </div>
       </div>
-
-      <Sheet open={otherOpen} title="Other item" onClose={() => setOtherOpen(false)}>
-        <p className="text-sm text-(--muted)">{t("A type of item you don't have as a product, for example Curtain.")}</p>
-        <label className="block">
-          <span className="mb-1.5 block text-sm font-medium">{t("Name")}</span>
-          <input className={inputClass} value={otherName} onChange={(e) => setOtherName(e.target.value)} placeholder={t("e.g. Curtain")} autoFocus />
-        </label>
-        <Button
-          size="lg"
-          disabled={!otherName.trim()}
-          onClick={() => {
-            const name = otherName.trim();
-            const key = `n:${name.toLowerCase()}`;
-            const existing = allItems.find((i) => i.key === key);
-            if (!existing) setExtraItems((items) => [...items, { key, productId: null, name, photoPath: null, withUs: 0 }]);
-            setOtherName("");
-            setOtherOpen(false);
-            setMode("items");
-            setItemQty((q) => ({ ...q, [key]: (q[key] ?? 0) + 1 }));
-            select({ kind: "items", id: key });
-          }}
-        >
-          <Plus className="size-5" aria-hidden />
-          {t("Add")}
-        </Button>
-      </Sheet>
 
       <Sheet open={noteOpen} title="Note" onClose={() => setNoteOpen(false)}>
         <textarea className={`${inputClass} h-32 py-3`} value={note} onChange={(e) => setNote(e.target.value)} />

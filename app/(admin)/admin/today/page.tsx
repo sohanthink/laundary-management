@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PrintButton } from "@/components/print-button";
+import { ReceiptPaper, ReceiptRow, ReceiptSection } from "@/components/receipt";
 import { buttonClass } from "@/components/ui/button";
 import { formatDate, startOfLocalDay, todayIso } from "@/server/dates";
 import { getT } from "@/server/i18n";
@@ -53,79 +54,63 @@ export default async function TodayPage({ searchParams }: PageProps<"/admin/toda
         </div>
       </div>
 
-      {/* Narrow receipt layout: prints on 80 mm till paper or A4. */}
-      <article className="receipt mx-auto w-full max-w-sm rounded-2xl border border-(--line) bg-white p-5 font-mono text-sm print:max-w-[72mm] print:rounded-none print:border-0 print:p-0">
+      <ReceiptPaper>
         <p className="text-center text-base font-bold">an-nafi</p>
         <p className="mb-3 text-center">
           {t("Daily summary")} {formatDate(startOfLocalDay(date))}
         </p>
 
-        <Section title={t("Sent")}>
-          <Row label={t("Sends")} value={s.sends.count} />
-          <Row label={t("Your pieces")} value={s.sends.pieces} />
-          <Row label={t("Their items washed")} value={s.sends.theirItems} />
-          <Row label={t("Total charged")} value={formatMoney(s.sends.charged)} strong />
-        </Section>
+        <ReceiptSection title={t("Sent")}>
+          <ReceiptRow label={t("Sends")} value={s.sends.count} />
+          <ReceiptRow label={t("Your pieces")} value={s.sends.pieces} />
+          <ReceiptRow label={t("Their items washed")} value={s.sends.theirItems} />
+          <ReceiptRow label={t("Total charged")} value={formatMoney(s.sends.charged)} strong />
+        </ReceiptSection>
 
-        <Section title={t("Collected")}>
-          <Row label={t("Used, returned")} value={s.collected.returned} />
-          <Row label={t("Rejected")} value={s.collected.rejected} />
-          <Row label={t("Their items picked up")} value={s.collected.theirItems} />
-          <Row label={t("Credit for rejected")} value={s.collected.credits ? `-${formatMoney(s.collected.credits)}` : formatMoney(0)} />
-        </Section>
+        <ReceiptSection title={t("Collected")}>
+          <ReceiptRow label={t("Used, returned")} value={s.collected.returned} />
+          <ReceiptRow label={t("Rejected")} value={s.collected.rejected} />
+          <ReceiptRow label={t("Their items picked up")} value={s.collected.theirItems} />
+          <ReceiptRow
+            label={t("Credit for rejected")}
+            value={s.collected.credits ? `-${formatMoney(s.collected.credits)}` : formatMoney(0)}
+          />
+        </ReceiptSection>
 
-        <Section title={t("Counter (walk-in)")}>
-          <Row label={t("Orders")} value={s.counter.orders} />
-          <Row label={t("Pieces")} value={s.counter.pieces} />
-          <Row label={t("Total")} value={formatMoney(s.counter.total)} strong />
-        </Section>
+        <ReceiptSection title={t("Counter (walk-in)")}>
+          <ReceiptRow label={t("Orders")} value={s.counter.orders} />
+          <ReceiptRow label={t("Pieces")} value={s.counter.pieces} />
+          <ReceiptRow label={t("Total")} value={formatMoney(s.counter.total)} strong />
+        </ReceiptSection>
 
-        <Section title={t("Payments (hotels + counter)")}>
-          {s.payments.byMethod.length === 0 && <Row label={t("None")} value={formatMoney(0)} />}
+        <ReceiptSection title={t("Payments (hotels + counter)")}>
+          {s.payments.byMethod.length === 0 && <ReceiptRow label={t("None")} value={formatMoney(0)} />}
           {s.payments.byMethod.map(([method, amount]) => (
-            <Row key={method} label={t(METHOD_LABEL[method])} value={formatMoney(amount)} />
+            <ReceiptRow key={method} label={t(METHOD_LABEL[method])} value={formatMoney(amount)} />
           ))}
-          <Row label={t("Total received")} value={formatMoney(s.payments.total)} strong />
-        </Section>
+          <ReceiptRow label={t("Total received")} value={formatMoney(s.payments.total)} strong />
+        </ReceiptSection>
 
-        <Section title={t("Expenses")}>
-          <Row label={t("Total")} value={formatMoney(s.expenses)} />
-        </Section>
+        <ReceiptSection title={t("Expenses")}>
+          <ReceiptRow label={t("Total")} value={formatMoney(s.expenses)} />
+        </ReceiptSection>
 
         <div className="mt-2 border-t-2 border-dashed border-(--ink) pt-2">
-          <Row label={t("Net (received - expenses)")} value={formatMoney(s.net)} strong />
+          <ReceiptRow label={t("Net (received - expenses)")} value={formatMoney(s.net)} strong />
         </div>
 
         {s.hotels.length > 0 && (
-          <Section title={t("By hotel")}>
+          <ReceiptSection title={t("By hotel")}>
             {s.hotels.map((h) => (
               <div key={h.name} className="py-0.5">
                 <p className="font-semibold">{h.name}</p>
-                <Row label={`  ${t("Charged")} (${h.pieces} ${t("pcs")})`} value={formatMoney(h.charged)} />
-                {h.paid > 0 && <Row label={`  ${t("Received")}`} value={formatMoney(h.paid)} />}
+                <ReceiptRow label={`  ${t("Charged")} (${h.pieces} ${t("pcs")})`} value={formatMoney(h.charged)} />
+                {h.paid > 0 && <ReceiptRow label={`  ${t("Received")}`} value={formatMoney(h.paid)} />}
               </div>
             ))}
-          </Section>
+          </ReceiptSection>
         )}
-      </article>
-    </div>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="mb-2 border-t border-dashed border-(--muted) pt-2">
-      <p className="mb-1 font-bold uppercase">{title}</p>
-      {children}
-    </section>
-  );
-}
-
-function Row({ label, value, strong }: { label: string; value: string | number; strong?: boolean }) {
-  return (
-    <div className={`flex justify-between gap-3 ${strong ? "font-bold" : ""}`}>
-      <span className="whitespace-pre">{label}</span>
-      <span className="tabular-nums">{value}</span>
+      </ReceiptPaper>
     </div>
   );
 }

@@ -2,10 +2,10 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 
-// Unfinished Send / Collect lists are kept in this browser, per hotel, so staff
-// can leave the screen and come back later. Old drafts are ignored.
+// Unfinished Send / Collect / Counter lists are kept in this browser so staff
+// can leave the screen and come back. After one hour they are thrown away.
 const PREFIX = "annafi:draft:";
-const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_AGE_MS = 60 * 60 * 1000;
 
 export type DraftMode = "send" | "collect";
 

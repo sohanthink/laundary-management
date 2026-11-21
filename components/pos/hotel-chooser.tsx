@@ -39,7 +39,7 @@ export function HotelChooser({
   return (
     <div className="space-y-4">
       {mode !== "profile" && <ModeToggle mode={mode} />}
-      <h1 className="font-display text-4xl tracking-tight text-(--ink)">{t(title)}</h1>
+      <h1 className="text-3xl font-semibold tracking-tight text-(--ink) sm:text-4xl">{t(title)}</h1>
       <label className="relative block">
         <span className="sr-only">{t("Search hotel")}</span>
         <Search className="pointer-events-none absolute left-4 top-1/2 size-6 -translate-y-1/2 text-(--muted)" aria-hidden />

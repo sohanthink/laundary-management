@@ -1,12 +1,15 @@
-import { Badge, Table, Td, Th } from "@/components/ui/layout";
+import { Badge } from "@/components/ui/layout";
+import { ReceiptPaper, ReceiptRow, ReceiptSection, ReceiptTotals } from "@/components/receipt";
 import { formatDateTime } from "@/server/dates";
-import { METHOD_LABEL } from "@/server/labels";
 import { getT } from "@/server/i18n";
+import { METHOD_LABEL } from "@/server/labels";
 import { formatMoney } from "@/server/money";
 import type { SendWithDetails } from "@/server/modules/send/queries";
+import { getCompany } from "@/server/modules/settings/company";
 
 export async function SendReceipt({ send }: { send: SendWithDetails }) {
   const t = await getT();
+  const company = await getCompany();
   const payments = send.ledgerEntries.filter((e) => e.type === "PAYMENT" && e.status === "ACTIVE");
   const agreedDiscount = send.lines.reduce(
     (sum, l) => sum + (l.basePriceSnapshot - l.agreedPriceSnapshot) * l.quantity,
@@ -16,109 +19,85 @@ export async function SendReceipt({ send }: { send: SendWithDetails }) {
     send.lines.reduce((sum, l) => sum + l.extraDiscountPerPiece * l.quantity, 0) + send.wholeDiscount;
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-lg font-semibold">{send.hotel.name}</p>
-          <p className="text-sm text-(--muted)">{send.hotel.location}</p>
-        </div>
-        <div className="text-right text-sm">
-          <p className="font-medium">{t("Receipt")} #{send.id.slice(-8).toUpperCase()}</p>
-          <p className="text-(--muted)">{formatDateTime(send.createdAt)}</p>
-          {send.status === "VOIDED" && (
-            <p className="mt-1">
-              <Badge tone="bad">Voided</Badge>
-            </p>
-          )}
-        </div>
-      </div>
+    <ReceiptPaper>
+      <p className="text-center text-base font-bold">{company["company.name"] || "an-nafi"}</p>
+      {company["company.phone"] && <p className="text-center">{company["company.phone"]}</p>}
+      <p className="mt-2 text-center text-lg font-bold">
+        {t("Receipt")} #{send.id.slice(-8).toUpperCase()}
+      </p>
+      <p className="text-center">{formatDateTime(send.createdAt)}</p>
+      {send.status === "VOIDED" && (
+        <p className="mt-1 text-center">
+          <Badge tone="bad">Voided</Badge>
+        </p>
+      )}
+
+      <ReceiptSection>
+        <p className="font-semibold">{send.hotel.name}</p>
+        {send.hotel.location && <p className="text-(--muted)">{send.hotel.location}</p>}
+      </ReceiptSection>
 
       {send.lines.length > 0 && (
-        <Table>
-          <thead>
-            <tr>
-              <Th>Product</Th>
-              <Th align="right">Qty</Th>
-              <Th align="right">Base</Th>
-              <Th align="right">Agreed</Th>
-              <Th align="right">Extra / pc</Th>
-              <Th align="right">Final</Th>
-              <Th align="right">Total</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {send.lines.map((l) => (
-              <tr key={l.id}>
-                <Td>{l.product.name}</Td>
-                <Td align="right">{l.quantity}</Td>
-                <Td align="right">{formatMoney(l.basePriceSnapshot)}</Td>
-                <Td align="right">{formatMoney(l.agreedPriceSnapshot)}</Td>
-                <Td align="right">{l.extraDiscountPerPiece ? `-${formatMoney(l.extraDiscountPerPiece)}` : "-"}</Td>
-                <Td align="right">{formatMoney(l.finalUnitPrice)}</Td>
-                <Td align="right" className="font-semibold">
-                  {formatMoney(l.lineTotal)}
-                </Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+        <ReceiptSection title={t("Your linen")}>
+          {send.lines.map((l) => (
+            <div key={l.id} className="py-0.5">
+              <div className="flex justify-between gap-2">
+                <span className="font-semibold">{l.product.name}</span>
+                <span className="tabular-nums">{formatMoney(l.lineTotal)}</span>
+              </div>
+              <p className="text-xs text-(--muted)">
+                {l.quantity} × {formatMoney(l.finalUnitPrice)}
+                {l.extraDiscountPerPiece > 0 && ` · ${t("extra")} −${formatMoney(l.extraDiscountPerPiece)}`}
+              </p>
+            </div>
+          ))}
+        </ReceiptSection>
       )}
 
       {send.itemLines.length > 0 && (
-        <div>
-          <p className="mb-1 text-sm font-semibold">{t("Hotel's own items washed")}</p>
-          <Table>
-            <thead>
-              <tr>
-                <Th>Item</Th>
-                <Th align="right">Qty</Th>
-                <Th align="right">Price</Th>
-                <Th align="right">Total</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {send.itemLines.map((l) => (
-                <tr key={l.id}>
-                  <Td>{l.itemName}</Td>
-                  <Td align="right">{l.quantity}</Td>
-                  <Td align="right">{formatMoney(l.unitPriceSnapshot)}</Td>
-                  <Td align="right" className="font-semibold">
-                    {formatMoney(l.lineTotal)}
-                  </Td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        </div>
+        <ReceiptSection title={t("Wash")}>
+          {send.itemLines.map((l) => (
+            <div key={l.id} className="py-0.5">
+              <div className="flex justify-between gap-2">
+                <span className="font-semibold">{l.itemName}</span>
+                <span className="tabular-nums">{formatMoney(l.lineTotal)}</span>
+              </div>
+              <p className="text-xs text-(--muted)">
+                {l.quantity} × {formatMoney(l.unitPriceSnapshot)}
+              </p>
+            </div>
+          ))}
+        </ReceiptSection>
       )}
 
-      <div className="ml-auto max-w-sm space-y-2 text-sm">
-        <Row label={t("Subtotal")} value={formatMoney(send.subtotal)} />
-        {send.wholeDiscount > 0 && <Row label={t("Extra discount (whole)")} value={`-${formatMoney(send.wholeDiscount)}`} />}
-        <Row label={t("Total charged")} value={formatMoney(send.total)} strong />
+      <ReceiptTotals>
+        <ReceiptRow label={t("Subtotal")} value={formatMoney(send.subtotal)} />
+        {send.wholeDiscount > 0 && (
+          <ReceiptRow label={t("Extra discount (whole)")} value={`−${formatMoney(send.wholeDiscount)}`} />
+        )}
+        <ReceiptRow label={t("Total charged")} value={formatMoney(send.total)} strong />
         {payments.map((p) => (
-          <Row key={p.id} label={`${t("Paid now")} (${t(METHOD_LABEL[p.method ?? "CASH"])})`} value={formatMoney(p.amount)} />
+          <ReceiptRow
+            key={p.id}
+            label={`${t("Paid now")} (${t(METHOD_LABEL[p.method ?? "CASH"])})`}
+            value={formatMoney(p.amount)}
+          />
         ))}
-        {agreedDiscount > 0 && <Row label={t("Saved by agreed deal")} value={formatMoney(agreedDiscount)} muted />}
-        {extraDiscount > 0 && <Row label={t("Extra discount given")} value={formatMoney(extraDiscount)} muted />}
-      </div>
+        {agreedDiscount > 0 && (
+          <ReceiptRow label={t("Saved by agreed deal")} value={formatMoney(agreedDiscount)} muted />
+        )}
+        {extraDiscount > 0 && (
+          <ReceiptRow label={t("Extra discount given")} value={formatMoney(extraDiscount)} muted />
+        )}
+      </ReceiptTotals>
 
       {(send.discountReason || send.note || send.voidReason) && (
-        <div className="space-y-1 rounded-2xl bg-(--paper) p-4 text-sm">
+        <ReceiptSection>
           {send.discountReason && <p>{t("Discount reason")}: {send.discountReason}</p>}
           {send.note && <p>{t("Note")}: {send.note}</p>}
           {send.voidReason && <p className="text-red-700">{t("Void reason")}: {send.voidReason}</p>}
-        </div>
+        </ReceiptSection>
       )}
-    </div>
-  );
-}
-
-function Row({ label, value, strong, muted }: { label: string; value: string; strong?: boolean; muted?: boolean }) {
-  return (
-    <div className={`flex justify-between gap-4 ${strong ? "border-t border-(--line) pt-2 text-base font-semibold" : ""} ${muted ? "text-(--muted)" : ""}`}>
-      <span>{label}</span>
-      <span className="tabular-nums">{value}</span>
-    </div>
+    </ReceiptPaper>
   );
 }

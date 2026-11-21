@@ -17,6 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function OwnerHotelPage({ params, searchParams }: PageProps<"/portal/hotels/[id]">) {
   const { id } = await params;
+  const t = await getT();
   const sp = await searchParams;
   const range = rangeFromParams(sp.from, sp.to);
   const profile = await getOwnerHotel(id, range);
@@ -41,9 +42,6 @@ export default async function OwnerHotelPage({ params, searchParams }: PageProps
         <Stat label="Your items with us" value={itemTracking.reduce((s, t) => s + t.withUs, 0)} />
       </div>
       <div className="space-y-6">
-        <Card title="Statement" actions={<DateRangeForm from={range.from} to={range.to} />}>
-          <StatementTable statement={statement} sendHref={(sendId) => `/portal/sends/${sendId}`} />
-        </Card>
         <div className="grid gap-6 lg:grid-cols-2">
           <Card title="Our products: sent and returned">
             <TrackingTable tracking={tracking} />
@@ -52,14 +50,27 @@ export default async function OwnerHotelPage({ params, searchParams }: PageProps
             <ItemsWithUsTable items={itemTracking} />
           </Card>
         </div>
-        <div className="grid gap-6 lg:grid-cols-2">
-          <Card title="Agreed prices">
-            <PricesTable prices={prices} />
-          </Card>
-          <Card title="Recent deliveries">
-            <SendsTable sends={sends} href={(sendId) => `/portal/sends/${sendId}`} />
-          </Card>
-        </div>
+        <Card title="Agreed prices">
+          <PricesTable prices={prices} />
+        </Card>
+
+        <details className="group rounded-3xl border border-(--line) bg-white open:shadow-[0_8px_30px_rgba(20,38,31,0.04)]">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 text-base font-semibold sm:px-6 [&::-webkit-details-marker]:hidden">
+            <span>{t("More: statement & deliveries")}</span>
+            <span className="rounded-xl border border-(--line) px-3 py-1.5 text-sm font-medium text-(--muted) group-open:border-(--teal) group-open:text-(--teal)">
+              <span className="group-open:hidden">{t("Show")}</span>
+              <span className="hidden group-open:inline">{t("Hide")}</span>
+            </span>
+          </summary>
+          <div className="space-y-6 border-t border-(--line) px-5 py-5 sm:px-6">
+            <Card title="Statement" actions={<DateRangeForm from={range.from} to={range.to} />}>
+              <StatementTable statement={statement} sendHref={(sendId) => `/portal/sends/${sendId}`} />
+            </Card>
+            <Card title="Recent deliveries">
+              <SendsTable sends={sends} href={(sendId) => `/portal/sends/${sendId}`} />
+            </Card>
+          </div>
+        </details>
       </div>
     </>
   );

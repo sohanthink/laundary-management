@@ -4,26 +4,32 @@ import { requirePermission } from "@/server/auth/dal";
 import { db } from "@/server/db";
 import { getDue } from "@/server/modules/ledger/core";
 import { activePrices } from "@/server/modules/prices/queries";
-import { getItemTracking, getProductTracking, lastWashingPrices } from "@/server/modules/tracking/core";
+import { getItemTracking, getProductTracking, itemKey, lastWashingPrices } from "@/server/modules/tracking/core";
 
 export async function getSendScreen(hotelId: string | undefined) {
   await requirePermission("send:create");
-  const empty = { hotel: null, rows: [], itemRows: [], products: [], due: 0 };
+  const empty = { hotel: null, rows: [], itemRows: [], due: 0 };
   if (!hotelId) return empty;
 
   const hotel = await db.hotel.findUnique({ where: { id: hotelId } });
   if (!hotel) return empty;
 
-  const [prices, due, productTracks, itemTracks, washPrices, products] = await Promise.all([
+  const [prices, due, productTracks, itemTracks, washPrices, catalog] = await Promise.all([
     activePrices(db, hotelId),
     getDue(db, hotelId),
     getProductTracking(db, hotelId),
     getItemTracking(db, hotelId),
     lastWashingPrices(db, hotelId),
-    db.product.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.product.findMany({
+      where: { isActive: true },
+      orderBy: [{ category: { name: "asc" } }, { name: "asc" }],
+      select: { id: true, name: true, photoPath: true, category: { select: { name: true } } },
+    }),
   ]);
   const atHotel = new Map(productTracks.map((t) => [t.productId, t.atHotel]));
+  const withUs = new Map(itemTracks.map((t) => [t.key, t.withUs]));
 
+  // Your linen: products this hotel has a price deal for.
   const rows = prices
     .filter((p) => p.product.isActive)
     .map((p) => ({
@@ -36,18 +42,21 @@ export async function getSendScreen(hotelId: string | undefined) {
       atHotel: atHotel.get(p.productId) ?? 0,
     }));
 
-  // The hotel's own pieces we are holding, ready to deliver back washed.
-  const itemRows = itemTracks
-    .filter((t) => t.withUs > 0)
-    .map((t) => ({
-      key: t.key,
-      productId: t.productId,
-      name: t.name,
-      withUs: t.withUs,
-      lastPrice: washPrices.get(t.key) ?? null,
-    }));
+  // Wash theirs: the same base product list (not a hotel-specific profile list).
+  const itemRows = catalog.map((p) => {
+    const key = itemKey(p.id, p.name);
+    return {
+      key,
+      productId: p.id,
+      name: p.name,
+      category: p.category.name,
+      photoPath: p.photoPath,
+      withUs: withUs.get(key) ?? 0,
+      lastPrice: washPrices.get(key) ?? null,
+    };
+  });
 
-  return { hotel, rows, itemRows, products, due };
+  return { hotel, rows, itemRows, due };
 }
 
 const sendInclude = {

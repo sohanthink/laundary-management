@@ -5,7 +5,9 @@ import Link from "next/link";
 import { startTransition, useActionState, useMemo, useState } from "react";
 import { useT } from "@/components/i18n-provider";
 import { BAR_BUTTON } from "@/components/pos/bar";
+import { CategoryGrid } from "@/components/pos/category-grid";
 import { clearDraft, draftKey, loadDraft, useSaveDraft } from "@/components/pos/draft";
+import { CalculatorButton, FloatingKeypad } from "@/components/pos/floating-keypad";
 import { applyKey, Keypad } from "@/components/pos/keypad";
 import { ModeToggle } from "@/components/pos/mode-toggle";
 import { ProductTile } from "@/components/pos/product-tile";
@@ -26,8 +28,16 @@ type Row = {
   agreedPrice: number;
   atHotel: number;
 };
-/** One kind of the hotel's own pieces (a product type or an "Other" name). */
-type ItemRow = { key: string; productId: string | null; name: string; withUs: number; lastPrice: number | null };
+/** One wash line: always a base product (same catalog as linen). */
+type ItemRow = {
+  key: string;
+  productId: string | null;
+  name: string;
+  category: string;
+  photoPath: string | null;
+  withUs: number;
+  lastPrice: number | null;
+};
 
 type Selected = { kind: "product" | "item"; id: string } | null;
 
@@ -36,7 +46,6 @@ type SendDraft = {
   extra: Record<string, string>;
   itemQty: Record<string, number>;
   itemPrice: Record<string, string>;
-  extraItems: ItemRow[];
   whole: string;
   reason: string;
   payment: string;
@@ -44,12 +53,8 @@ type SendDraft = {
   note: string;
 };
 type PadMode = "qty" | "extra" | "price";
+type TileMode = "linen" | "wash";
 
-const itemKeyOf = (productId: string | null, name: string) =>
-  productId ? `p:${productId}` : `n:${name.trim().toLowerCase()}`;
-
-const PRODUCTS_TAB = "__products__";
-const ITEMS_TAB = "__items__";
 const METHODS = ["CASH", "BANK", "POS", "EMPLOYEE"] as const;
 const METHOD_TEXT: Record<(typeof METHODS)[number], string> = {
   CASH: "Cash",
@@ -66,42 +71,32 @@ export function SendPos({
   hotel,
   rows,
   itemRows,
-  products,
   due,
 }: {
   hotel: { id: string; name: string };
   rows: Row[];
   itemRows: ItemRow[];
-  products: { id: string; name: string }[];
   due: number;
 }) {
   const t = useT();
   const [state, action, pending] = useActionState(createSend, undefined);
 
-  // Unfinished list for this hotel, saved in the browser (rendered client-only).
   const storageKey = draftKey("send", hotel.id);
   const [draft] = useState(() => loadDraft<SendDraft>(storageKey));
   const [restored, setRestored] = useState(draft !== null);
 
-  const [tab, setTab] = useState(rows.length > 0 ? PRODUCTS_TAB : ITEMS_TAB);
+  const [tileMode, setTileMode] = useState<TileMode>(rows.length > 0 ? "linen" : "wash");
   const [qty, setQty] = useState<Record<string, number>>(draft?.qty ?? {});
   const [extra, setExtra] = useState<Record<string, string>>(draft?.extra ?? {});
   const [itemQty, setItemQty] = useState<Record<string, number>>(draft?.itemQty ?? {});
   const [itemPrice, setItemPrice] = useState<Record<string, string>>(draft?.itemPrice ?? {});
-  const [extraItems, setExtraItems] = useState<ItemRow[]>(draft?.extraItems ?? []);
-  const [otherProduct, setOtherProduct] = useState("");
-  const [otherName, setOtherName] = useState("");
   const [warning, setWarning] = useState("");
   const [selected, setSelected] = useState<Selected>(null);
   const [padMode, setPadMode] = useState<PadMode>("qty");
+  const [padOpen, setPadOpen] = useState(false);
   const [buffer, setBuffer] = useState("");
+  const [sheet, setSheet] = useState<"discount" | "payment" | "note" | null>(null);
 
-  const [sheet, setSheet] = useState<"discount" | "payment" | "note" | "other" | null>(null);
-
-  const allItems = useMemo(
-    () => [...itemRows, ...extraItems.filter((e) => !itemRows.some((r) => r.key === e.key))],
-    [itemRows, extraItems],
-  );
   const priceText = (r: ItemRow) => itemPrice[r.key] ?? (r.lastPrice !== null ? toMoneyInput(r.lastPrice) : "");
   const [whole, setWhole] = useState(draft?.whole ?? "");
   const [reason, setReason] = useState(draft?.reason ?? "");
@@ -119,16 +114,16 @@ export function SendPos({
           quantity: qty[r.productId] ?? 0,
         })),
         cents(whole),
-        allItems.map((r) => ({
+        itemRows.map((r) => ({
           price: cents(itemPrice[r.key] ?? (r.lastPrice !== null ? toMoneyInput(r.lastPrice) : "")),
           quantity: itemQty[r.key] ?? 0,
         })),
       ),
-    [rows, allItems, qty, extra, itemQty, itemPrice, whole],
+    [rows, itemRows, qty, extra, itemQty, itemPrice, whole],
   );
 
   const productLines = rows.map((r, i) => ({ row: r, line: totals.lines[i] })).filter((x) => x.line.quantity > 0);
-  const itemLines = allItems
+  const itemLines = itemRows
     .map((r, i) => ({ row: r, line: totals.itemLines[i] }))
     .filter((x) => x.line.quantity > 0);
   const pieces = productLines.reduce((s, x) => s + x.line.quantity, 0) + itemLines.reduce((s, x) => s + x.line.quantity, 0);
@@ -137,7 +132,7 @@ export function SendPos({
 
   useSaveDraft(
     storageKey,
-    { qty, extra, itemQty, itemPrice, extraItems, whole, reason, payment, method, note } satisfies SendDraft,
+    { qty, extra, itemQty, itemPrice, whole, reason, payment, method, note } satisfies SendDraft,
     pieces > 0 && !pending,
     state,
   );
@@ -147,6 +142,7 @@ export function SendPos({
     setBuffer("");
     setPadMode(mode);
     setWarning("");
+    if (next) setPadOpen(true);
   }
 
   function setCount(target: Selected, value: number) {
@@ -170,27 +166,7 @@ export function SendPos({
   function tapItem(row: ItemRow) {
     const target = { kind: "item" as const, id: row.key };
     setCount(target, countOf(target) + 1);
-    // No price yet: go straight to typing the washing price.
     select(target, isMoneyInput(priceText(row) || "x") ? "qty" : "price");
-  }
-
-  function addOther() {
-    const product = products.find((p) => p.id === otherProduct);
-    const name = product?.name ?? otherName.trim();
-    if (!name) return;
-    const row: ItemRow = {
-      key: itemKeyOf(product?.id ?? null, name),
-      productId: product?.id ?? null,
-      name,
-      withUs: 0,
-      lastPrice: null,
-    };
-    setExtraItems((items) => (items.some((i) => i.key === row.key) ? items : [...items, row]));
-    setOtherProduct("");
-    setOtherName("");
-    setSheet(null);
-    setTab(ITEMS_TAB);
-    tapItem(allItems.find((i) => i.key === row.key) ?? row);
   }
 
   function onKey(key: string) {
@@ -224,7 +200,7 @@ export function SendPos({
     setQty({});
     setExtra({});
     setItemQty({});
-    setExtraItems([]);
+    setItemPrice({});
     setWhole("");
     setReason("");
     setPayment("");
@@ -241,7 +217,7 @@ export function SendPos({
     }
     const noPrice = itemLines.find(({ row }) => !isMoneyInput(priceText(row) || "x"));
     if (noPrice) {
-      setTab(ITEMS_TAB);
+      setTileMode("wash");
       select({ kind: "item", id: noPrice.row.key }, "price");
       setWarning(t("Type the washing price for {item}", { item: noPrice.row.name }));
       return;
@@ -268,8 +244,6 @@ export function SendPos({
     formData.set("paymentAmount", payment);
     formData.set("paymentMethod", method);
     formData.set("note", note);
-    // A successful send leaves this screen; if the server returns an error,
-    // the draft is saved again by useSaveDraft (it re-runs when `state` changes).
     clearDraft(storageKey);
     startTransition(() => action(formData));
   }
@@ -277,7 +251,7 @@ export function SendPos({
   const selectedName =
     selected?.kind === "product"
       ? rows.find((r) => r.productId === selected.id)?.name
-      : allItems.find((r) => r.key === selected?.id)?.name;
+      : itemRows.find((r) => r.key === selected?.id)?.name;
 
   return (
     <div className="flex flex-col gap-4 pb-28">
@@ -292,8 +266,7 @@ export function SendPos({
           </div>
         )}
       </div>
-      <div className="grid gap-4 md:grid-cols-[200px_1fr_184px] lg:grid-cols-[minmax(240px,300px)_1fr_220px] xl:grid-cols-[minmax(260px,320px)_1fr_250px]">
-        {/* Running list */}
+      <div className="grid gap-4 md:grid-cols-[minmax(240px,320px)_1fr]">
         <section className="order-2 flex flex-col rounded-3xl border border-(--line) bg-white md:order-1" aria-label={t("Send list")}>
           <div className="flex items-center justify-between border-b border-(--line) px-4 py-3">
             <div>
@@ -347,7 +320,7 @@ export function SendPos({
                     <span className="min-w-0">
                       <span className="block truncate font-medium">{row.name}</span>
                       <span className="block text-sm text-(--muted) tabular-nums">
-                        {t("Their item")} · {line.quantity} ×{" "}
+                        {t("Wash")} · {line.quantity} ×{" "}
                         {hasPrice ? formatMoney(line.price) : <span className="font-semibold text-red-600">{t("price?")}</span>}
                       </span>
                     </span>
@@ -368,108 +341,122 @@ export function SendPos({
           </div>
         </section>
 
-        {/* Tiles + keypad */}
         <section className="order-1 min-w-0 space-y-3 md:order-2">
           <div className="flex flex-wrap gap-2" role="tablist">
             {rows.length > 0 && (
-              <TabButton active={tab === PRODUCTS_TAB} onClick={() => setTab(PRODUCTS_TAB)}>
-                {t("Your products")}
+              <TabButton active={tileMode === "linen"} onClick={() => setTileMode("linen")}>
+                {t("Your linen")}
               </TabButton>
             )}
-            <TabButton active={tab === ITEMS_TAB} onClick={() => setTab(ITEMS_TAB)}>
-              {t("Their items (washed)")}
+            <TabButton active={tileMode === "wash"} onClick={() => setTileMode("wash")}>
+              {t("Wash")}
             </TabButton>
           </div>
 
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(124px,1fr))] gap-2">
-            {tab === ITEMS_TAB
-              ? [
-                  ...allItems.map((r) => (
-                    <ProductTile
-                      key={r.key}
-                      name={r.name}
-                      price={isMoneyInput(priceText(r) || "x") ? formatMoney(cents(priceText(r))) : undefined}
-                      info={t("With us: {count}", { count: r.withUs })}
-                      count={itemQty[r.key] ?? 0}
-                      selected={selected?.kind === "item" && selected.id === r.key}
-                      onTap={() => tapItem(r)}
-                    />
-                  )),
-                  <button
-                    key="__other__"
-                    type="button"
-                    onClick={() => setSheet("other")}
-                    className="flex min-h-24 items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-(--line) bg-white p-2.5 text-sm font-semibold text-(--teal) hover:border-(--teal)"
-                  >
-                    <Plus className="size-5" aria-hidden />
-                    {t("Other item")}
-                  </button>,
-                ]
-              : [...rows]
-                  .sort((a, b) => a.name.localeCompare(b.name))
-                  .map((r) => (
-                    <ProductTile
-                      key={r.productId}
-                      name={r.name}
-                      price={formatMoney(r.agreedPrice)}
-                      info={t("At hotel: {count}", { count: r.atHotel })}
-                      photoPath={r.photoPath}
-                      count={qty[r.productId] ?? 0}
-                      selected={selected?.kind === "product" && selected.id === r.productId}
-                      onTap={() => tapProduct(r.productId)}
-                    />
-                  ))}
-          </div>
-
-          </section>
-
-        {/* Number pad column */}
-        <section className="order-2 space-y-3 self-start rounded-3xl border border-(--line) bg-white p-3 md:sticky md:top-24 md:order-3">
-            <div className="space-y-3">
-              <p className="min-h-10 text-sm leading-snug text-(--muted)">
-                {selected ? (
-                  <>
-                    {t("Selected")}: <span className="font-semibold text-(--ink)">{selectedName}</span>
-                  </>
-                ) : (
-                  t("Tap a line or tile, then type the quantity.")
-                )}
+          {tileMode === "wash" ? (
+            itemRows.length === 0 ? (
+              <p className="rounded-2xl border border-dashed border-(--line) bg-white p-8 text-center text-(--muted)">
+                {t("No products yet. Add products under Catalog.")}
               </p>
-              {selected && (
-                <div className="grid grid-cols-2 gap-2">
-                  <TabButton active={padMode === "qty"} onClick={() => { setPadMode("qty"); setBuffer(""); }}>
-                    {t("Quantity")}
-                  </TabButton>
-                  {selected.kind === "product" ? (
-                    <TabButton active={padMode === "extra"} onClick={() => { setPadMode("extra"); setBuffer(""); }}>
-                      {t("Extra disc. / pc")}
-                    </TabButton>
-                  ) : (
-                    <TabButton active={padMode === "price"} onClick={() => { setPadMode("price"); setBuffer(""); }}>
-                      {t("Washing price / pc")}
-                    </TabButton>
-                  )}
-                </div>
+            ) : (
+              <CategoryGrid
+                items={itemRows}
+                renderItem={(r) => (
+                  <ProductTile
+                    key={r.key}
+                    name={r.name}
+                    price={isMoneyInput(priceText(r) || "x") ? formatMoney(cents(priceText(r))) : undefined}
+                    info={t("With us: {count}", { count: r.withUs })}
+                    photoPath={r.photoPath}
+                    count={itemQty[r.key] ?? 0}
+                    selected={selected?.kind === "item" && selected.id === r.key}
+                    onTap={() => tapItem(r)}
+                  />
+                )}
+              />
+            )
+          ) : (
+            <CategoryGrid
+              items={rows}
+              renderItem={(r) => (
+                <ProductTile
+                  key={r.productId}
+                  name={r.name}
+                  price={formatMoney(r.agreedPrice)}
+                  info={t("At hotel: {count}", { count: r.atHotel })}
+                  photoPath={r.photoPath}
+                  count={qty[r.productId] ?? 0}
+                  selected={selected?.kind === "product" && selected.id === r.productId}
+                  onTap={() => tapProduct(r.productId)}
+                />
               )}
-              {warning && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700">{warning}</p>}
-              <div className="grid grid-cols-3 gap-2">
-                <Button size="lg" variant="secondary" className="px-0" disabled={!selected} onClick={() => setCount(selected, countOf(selected) - 1)} aria-label={t("One less")}>
-                  <Minus className="size-5" aria-hidden />
-                </Button>
-                <Button size="lg" variant="secondary" className="px-0" disabled={!selected} onClick={() => setCount(selected, countOf(selected) + 1)} aria-label={t("One more")}>
-                  <Plus className="size-5" aria-hidden />
-                </Button>
-                <Button size="lg" variant="secondary" className="px-0" disabled={!selected} onClick={removeSelected} aria-label={t("Remove")}>
-                  <Trash2 className="size-5" aria-hidden />
-                </Button>
-              </div>
-              <FormMessage state={state} />
-            </div>
-            <Keypad onKey={onKey} allowDecimal={padMode !== "qty"} disabled={!selected} />
+            />
+          )}
         </section>
       </div>
 
-      {/* Fixed action bar */}
+      <FloatingKeypad open={padOpen} onClose={() => setPadOpen(false)}>
+        <div className="space-y-3">
+          <p className="min-h-10 text-sm leading-snug text-(--muted)">
+            {selected ? (
+              <>
+                {t("Selected")}: <span className="font-semibold text-(--ink)">{selectedName}</span>
+              </>
+            ) : (
+              t("Tap a line or tile, then type the quantity.")
+            )}
+          </p>
+          {selected && (
+            <div className="grid grid-cols-2 gap-2">
+              <TabButton
+                active={padMode === "qty"}
+                onClick={() => {
+                  setPadMode("qty");
+                  setBuffer("");
+                }}
+              >
+                {t("Quantity")}
+              </TabButton>
+              {selected.kind === "product" ? (
+                <TabButton
+                  active={padMode === "extra"}
+                  onClick={() => {
+                    setPadMode("extra");
+                    setBuffer("");
+                  }}
+                >
+                  {t("Extra disc. / pc")}
+                </TabButton>
+              ) : (
+                <TabButton
+                  active={padMode === "price"}
+                  onClick={() => {
+                    setPadMode("price");
+                    setBuffer("");
+                  }}
+                >
+                  {t("Washing price / pc")}
+                </TabButton>
+              )}
+            </div>
+          )}
+          {warning && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700">{warning}</p>}
+          <div className="grid grid-cols-3 gap-2">
+            <Button size="lg" variant="secondary" className="px-0" disabled={!selected} onClick={() => setCount(selected, countOf(selected) - 1)} aria-label={t("One less")}>
+              <Minus className="size-5" aria-hidden />
+            </Button>
+            <Button size="lg" variant="secondary" className="px-0" disabled={!selected} onClick={() => setCount(selected, countOf(selected) + 1)} aria-label={t("One more")}>
+              <Plus className="size-5" aria-hidden />
+            </Button>
+            <Button size="lg" variant="secondary" className="px-0" disabled={!selected} onClick={removeSelected} aria-label={t("Remove")}>
+              <Trash2 className="size-5" aria-hidden />
+            </Button>
+          </div>
+          <FormMessage state={state} />
+        </div>
+        <Keypad onKey={onKey} allowDecimal={padMode !== "qty"} disabled={!selected} />
+      </FloatingKeypad>
+
       <div className="no-print fixed inset-x-0 bottom-0 z-20 border-t border-(--line) bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-2 px-4 py-3 sm:px-6">
           <Link href="/admin/send" className={`${buttonClass("secondary", "lg")} ${BAR_BUTTON}`}>
@@ -490,6 +477,7 @@ export function SendPos({
             <NotebookPen className="size-5" aria-hidden />
             {t("Note")}
           </Button>
+          <CalculatorButton open={padOpen} onClick={() => setPadOpen((v) => !v)} />
           <div className="ml-auto flex gap-2">
             <Button size="lg" variant="danger" className={BAR_BUTTON} onClick={clearAll} disabled={pending}>
               <X className="size-5" aria-hidden />
@@ -537,31 +525,6 @@ export function SendPos({
         </div>
         <Button variant="secondary" onClick={() => setPayment((totals.total / 100).toFixed(2))}>
           {t("Paid in full")} ({formatMoney(totals.total)})
-        </Button>
-      </Sheet>
-
-      <Sheet open={sheet === "other"} title="Other item" onClose={() => setSheet(null)}>
-        <p className="text-sm text-(--muted)">{t("The hotel's own piece you are returning washed. Pick one of your product types, or type a name.")}</p>
-        <label className="block">
-          <span className="mb-1.5 block text-sm font-medium">{t("Product type")}</span>
-          <select className={inputClass} value={otherProduct} onChange={(e) => setOtherProduct(e.target.value)}>
-            <option value="">{t("Not in the list (type a name)")}</option>
-            {products.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        {!otherProduct && (
-          <label className="block">
-            <span className="mb-1.5 block text-sm font-medium">{t("Name")}</span>
-            <input className={inputClass} value={otherName} onChange={(e) => setOtherName(e.target.value)} placeholder={t("e.g. Curtain")} />
-          </label>
-        )}
-        <Button size="lg" onClick={addOther} disabled={!otherProduct && !otherName.trim()}>
-          <Plus className="size-5" aria-hidden />
-          {t("Add")}
         </Button>
       </Sheet>
 

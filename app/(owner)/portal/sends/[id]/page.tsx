@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { PrintButton } from "@/components/print-button";
 import { SendReceipt } from "@/components/send-receipt";
 import { LinkButton } from "@/components/ui/link-button";
-import { Card, PageHeader } from "@/components/ui/layout";
+import { PageHeader } from "@/components/ui/layout";
 import { getOwnerSend } from "@/server/modules/portal/queries";
 import { getT } from "@/server/i18n";
 
@@ -27,9 +27,7 @@ export default async function OwnerSendPage({ params }: PageProps<"/portal/sends
           </>
         }
       />
-      <Card>
-        <SendReceipt send={send} />
-      </Card>
+      <SendReceipt send={send} />
     </>
   );
 }

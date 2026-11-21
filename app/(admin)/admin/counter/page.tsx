@@ -17,7 +17,7 @@ export default async function CounterPage({ searchParams }: PageProps<"/admin/co
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-display text-4xl tracking-tight text-(--ink)">{t("Counter (walk-in customers)")}</h1>
+        <h1 className="text-3xl font-semibold tracking-tight text-(--ink) sm:text-4xl">{t("Counter (walk-in customers)")}</h1>
         <div className="flex gap-2">
           <LinkButton href="/admin/counter/customers">Walk-in customers</LinkButton>
           <LinkButton href="/admin/counter/prices">Counter prices</LinkButton>

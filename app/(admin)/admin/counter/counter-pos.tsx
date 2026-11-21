@@ -5,6 +5,7 @@ import { startTransition, useActionState, useEffect, useMemo, useRef, useState, 
 import { useT } from "@/components/i18n-provider";
 import { BAR_BUTTON } from "@/components/pos/bar";
 import { clearDraft, loadDraft, useSaveDraft } from "@/components/pos/draft";
+import { CalculatorButton, FloatingKeypad } from "@/components/pos/floating-keypad";
 import { applyKey, Keypad } from "@/components/pos/keypad";
 import { ProductTile } from "@/components/pos/product-tile";
 import { Sheet } from "@/components/pos/sheet";
@@ -59,6 +60,7 @@ export function CounterPos({ items, initialPhone }: { items: Item[]; initialPhon
   const nameFromLookup = useRef(false);
   // While true, the number pad types the phone number instead of a quantity.
   const [phoneOnPad, setPhoneOnPad] = useState(() => !(initialPhone ?? draft?.phone));
+  const [padOpen, setPadOpen] = useState(() => !(initialPhone ?? draft?.phone));
   // On a tablet the phone is typed on the number pad, so the on-screen keyboard stays closed.
   const [touch] = useState(() => window.matchMedia("(pointer: coarse)").matches);
 
@@ -129,6 +131,7 @@ export function CounterPos({ items, initialPhone }: { items: Item[]; initialPhon
   function typePhoneOnPad() {
     setPhoneOnPad(true);
     setSelected(null);
+    setPadOpen(true);
   }
 
   function countOf(key: string) {
@@ -151,6 +154,7 @@ export function CounterPos({ items, initialPhone }: { items: Item[]; initialPhon
     setSelected(key);
     setPhoneOnPad(false);
     setBuffer("");
+    setPadOpen(true);
   }
 
   function onKey(key: string) {
@@ -221,7 +225,7 @@ export function CounterPos({ items, initialPhone }: { items: Item[]; initialPhon
         <span className="text-sm text-(--muted)">{t("Iron only is half price.")}</span>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-[200px_1fr_184px] lg:grid-cols-[minmax(240px,300px)_1fr_220px] xl:grid-cols-[minmax(260px,320px)_1fr_250px]">
+      <div className="grid gap-4 md:grid-cols-[minmax(240px,320px)_1fr]">
         <section className="order-2 flex flex-col rounded-3xl border border-(--line) bg-white md:order-1" aria-label={t("Counter list")}>
           <div className="space-y-2 border-b border-(--line) p-3">
             <div className="relative">
@@ -276,6 +280,7 @@ export function CounterPos({ items, initialPhone }: { items: Item[]; initialPhon
                       setSelected(key);
                       setPhoneOnPad(false);
                       setBuffer("");
+                      setPadOpen(true);
                     }}
                     className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left ${selected === key ? "bg-(--teal-soft)" : "hover:bg-(--paper)"}`}
                   >
@@ -324,7 +329,9 @@ export function CounterPos({ items, initialPhone }: { items: Item[]; initialPhon
           )}
         </section>
 
-        <section className="order-2 space-y-3 self-start rounded-3xl border border-(--line) bg-white p-3 md:sticky md:top-24 md:order-3">
+      </div>
+
+        <FloatingKeypad open={padOpen} onClose={() => setPadOpen(false)}>
           <p className="min-h-10 text-sm leading-snug text-(--muted)">
             {phoneOnPad ? (
               <>
@@ -361,8 +368,7 @@ export function CounterPos({ items, initialPhone }: { items: Item[]; initialPhon
           </div>
           <FormMessage state={state} />
           <Keypad onKey={onKey} disabled={!selected && !phoneOnPad} pointKey={phoneOnPad ? "+" : "."} />
-        </section>
-      </div>
+        </FloatingKeypad>
 
       <div className="no-print fixed inset-x-0 bottom-0 z-20 border-t border-(--line) bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-2 px-4 py-3 sm:px-6">
@@ -375,6 +381,7 @@ export function CounterPos({ items, initialPhone }: { items: Item[]; initialPhon
             <NotebookPen className="size-5" aria-hidden />
             {t("Note")}
           </Button>
+          <CalculatorButton open={padOpen} onClick={() => setPadOpen((v) => !v)} />
           {!phoneOk && (pieces > 0 || paid > 0) && <span className="text-sm font-medium text-red-600">{t("Type the customer's phone number")}</span>}
           <div className="ml-auto flex gap-2">
             <Button size="lg" variant="danger" className={BAR_BUTTON} onClick={clearAll} disabled={pending}>
