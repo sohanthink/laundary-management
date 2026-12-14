@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useT } from "@/components/i18n-provider";
-import { Field, Input, Select } from "@/components/ui/field";
 import { formatMoney, isMoneyInput, toCents } from "@/server/money";
 import { agreedPrice, type DiscountType } from "@/server/pricing";
 
@@ -16,6 +15,12 @@ type Props = {
   defaultValue?: string;
 };
 
+const selectClass =
+  "h-10 min-w-0 rounded-lg border border-(--line) bg-white px-2.5 text-sm outline-none focus:border-(--teal)";
+const inputClass =
+  "h-10 w-20 rounded-lg border border-(--line) bg-white px-2.5 text-sm outline-none focus:border-(--teal) disabled:bg-(--paper) disabled:opacity-50";
+
+/** Compact discount controls for the hotel deal list. */
 export function DiscountFields({ product, products, defaultType = "NONE", defaultValue = "" }: Props) {
   const t = useT();
   const [productId, setProductId] = useState(product?.id ?? products?.[0]?.id ?? "");
@@ -27,50 +32,55 @@ export function DiscountFields({ product, products, defaultType = "NONE", defaul
   const preview = selected ? agreedPrice(selected.basePrice, type, numeric) : null;
 
   return (
-    <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
       {product ? (
         <input type="hidden" name="productId" value={product.id} />
       ) : (
-        <Field label="Product" name="productId">
-          <Select name="productId" defaultValue={productId} onChange={(e) => setProductId(e.target.value)} required>
-            <option value="" disabled>
-              Choose a product
+        <select
+          name="productId"
+          className={`${selectClass} max-w-full sm:min-w-48 sm:flex-1`}
+          value={productId}
+          onChange={(e) => setProductId(e.target.value)}
+          required
+          aria-label={t("Product")}
+        >
+          <option value="" disabled>
+            {t("Choose a product")}
+          </option>
+          {products?.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name} · {formatMoney(p.basePrice)}
             </option>
-            {products?.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} ({formatMoney(p.basePrice)})
-              </option>
-            ))}
-          </Select>
-        </Field>
+          ))}
+        </select>
       )}
-      {product && (
-        <div className="text-sm">
-          <p className="font-medium">{product.name}</p>
-          <p className="text-(--muted)">Base {formatMoney(product.basePrice)}</p>
-        </div>
-      )}
-      <Field label="Discount" name="discountType">
-        <Select name="discountType" value={type} onChange={(e) => setType(e.target.value as DiscountType)}>
-          <option value="NONE">{t("No discount")}</option>
-          <option value="PERCENT">{t("Percent (%)")}</option>
-          <option value="FLAT">{t("Flat (€ off)")}</option>
-        </Select>
-      </Field>
-      <Field label={type === "PERCENT" ? "Percent" : "€ off per piece"} name="discountValue">
-        <Input
-          name="discountValue"
-          inputMode="decimal"
-          value={type === "NONE" ? "" : value}
-          onChange={(e) => setValue(e.target.value)}
-          disabled={type === "NONE"}
-          placeholder={type === "PERCENT" ? "10" : "5"}
-        />
-      </Field>
-      <div className="pb-2.5 text-sm">
-        <span className="text-(--muted)">{t("Agreed")} </span>
-        <span className="font-semibold text-(--teal)">{preview === null ? "-" : formatMoney(preview)}</span>
-      </div>
+
+      <select
+        name="discountType"
+        className={`${selectClass} w-36`}
+        value={type}
+        onChange={(e) => setType(e.target.value as DiscountType)}
+        aria-label={t("Discount")}
+      >
+        <option value="NONE">{t("No discount")}</option>
+        <option value="PERCENT">{t("Percent (%)")}</option>
+        <option value="FLAT">{t("Flat (€ off)")}</option>
+      </select>
+
+      <input
+        name="discountValue"
+        className={inputClass}
+        inputMode="decimal"
+        value={type === "NONE" ? "" : value}
+        onChange={(e) => setValue(e.target.value)}
+        disabled={type === "NONE"}
+        placeholder={type === "PERCENT" ? "15" : type === "FLAT" ? "2" : "—"}
+        aria-label={type === "PERCENT" ? t("Percent") : t("€ off per piece")}
+      />
+
+      <p className="min-w-20 text-sm font-semibold tabular-nums text-(--teal)">
+        {preview === null ? "—" : formatMoney(preview)}
+      </p>
     </div>
   );
 }

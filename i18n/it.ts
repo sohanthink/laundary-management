@@ -339,6 +339,12 @@ export const it: Record<string, string> = {
   "Price history": "Storico prezzi",
   "No products agreed yet.": "Ancora nessun prodotto concordato.",
   "All active products are already in this deal.": "Tutti i prodotti attivi sono già nell'accordo.",
+  "Add a product": "Aggiungi un prodotto",
+  "Choose a product": "Scegli un prodotto",
+  Deal: "Accordo",
+  "since {date}": "dal {date}",
+  "These products appear on Send for this hotel. Old sends keep their old prices.":
+    "Questi prodotti compaiono in Consegna per questo hotel. Le consegne vecchie tengono i prezzi di allora.",
   "Only these products appear on the Send screen for this hotel. Changing a price never changes past sends.":
     "Solo questi prodotti compaiono nella Consegna per questo hotel. Cambiare un prezzo non modifica le consegne passate.",
   "Washing prices for the hotel's own items": "Prezzi di lavaggio per i capi dell'hotel",

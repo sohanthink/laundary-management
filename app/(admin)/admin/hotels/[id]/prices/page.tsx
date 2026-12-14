@@ -25,7 +25,7 @@ export default async function HotelPricesPage({ params }: PageProps<"/admin/hote
     <>
       <PageHeader
         title={`${hotel.name}: ${t("agreed prices")}`}
-        description="Only these products appear on the Send screen for this hotel. Changing a price never changes past sends."
+        description="These products appear on Send for this hotel. Old sends keep their old prices."
         actions={
           <>
             <LinkButton href={`/admin/send?hotel=${hotel.id}`} variant="primary">
@@ -37,78 +37,104 @@ export default async function HotelPricesPage({ params }: PageProps<"/admin/hote
       />
 
       <div className="space-y-6">
-        <Card title="Add a product to the deal">
-          {addable.length === 0 ? (
-            <Empty>All active products are already in this deal.</Empty>
-          ) : (
-            <ActionForm action={setHotelPrice} submitLabel="Add to deal">
-              <input type="hidden" name="hotelId" value={hotel.id} />
-              <DiscountFields key={addable.map((p) => p.id).join()} products={addable} />
-            </ActionForm>
+        <Card title="Deal">
+          {addable.length > 0 && (
+            <div className="mb-4 rounded-2xl border border-dashed border-(--line) bg-(--paper)/60 p-3">
+              <p className="mb-2 text-sm font-medium text-(--muted)">{t("Add a product")}</p>
+              <ActionForm action={setHotelPrice} submitLabel="Add" className="flex flex-wrap items-center gap-2">
+                <input type="hidden" name="hotelId" value={hotel.id} />
+                <DiscountFields key={addable.map((p) => p.id).join()} products={addable} />
+              </ActionForm>
+            </div>
           )}
-        </Card>
 
-        <Card title="Current deal">
           {prices.length === 0 ? (
             <Empty>No products agreed yet.</Empty>
           ) : (
-            <div className="space-y-3">
+            <ul className="divide-y divide-(--line)">
               {prices.map((price) => (
-                <div key={price.id} className="rounded-2xl border border-(--line) p-4">
-                  <ActionForm action={setHotelPrice} submitLabel="Update" resetOnSuccess={false} className="space-y-3">
-                    <input type="hidden" name="hotelId" value={hotel.id} />
-                    <DiscountFields
-                      product={{ id: price.product.id, name: price.product.name, basePrice: price.product.basePrice }}
-                      defaultType={price.discountType}
-                      defaultValue={price.discountType === "NONE" ? "" : toMoneyInput(price.discountValue)}
-                    />
-                    <p className="text-xs text-(--muted)">
-                      {t("Agreed {price} since {date}", { price: formatMoney(price.agreedPrice), date: formatDate(price.validFrom) })}
+                <li key={price.id} className="py-4 first:pt-0 last:pb-0">
+                  <div className="mb-2">
+                    <p className="font-medium">{price.product.name}</p>
+                    <p className="text-sm text-(--muted)">
+                      {t("Base")} {formatMoney(price.product.basePrice)}
+                      {" · "}
+                      {t("since {date}", { date: formatDate(price.validFrom) })}
                     </p>
-                  </ActionForm>
-                  <div className="mt-2 flex justify-end">
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <ActionForm
+                      action={setHotelPrice}
+                      submitLabel="Save"
+                      resetOnSuccess={false}
+                      className="flex min-w-0 flex-1 flex-wrap items-center gap-2"
+                    >
+                      <input type="hidden" name="hotelId" value={hotel.id} />
+                      <DiscountFields
+                        product={{
+                          id: price.product.id,
+                          name: price.product.name,
+                          basePrice: price.product.basePrice,
+                        }}
+                        defaultType={price.discountType}
+                        defaultValue={price.discountType === "NONE" ? "" : toMoneyInput(price.discountValue)}
+                      />
+                    </ActionForm>
                     <ActionForm
                       action={removeHotelPrice}
-                      submitLabel="Remove from deal"
+                      submitLabel="Remove"
                       submitVariant="danger"
                       confirm={`Remove ${price.product.name} from ${hotel.name}'s deal?`}
-                      className="flex items-center gap-2"
+                      className="flex items-center"
                     >
                       <input type="hidden" name="hotelId" value={hotel.id} />
                       <input type="hidden" name="productId" value={price.productId} />
                     </ActionForm>
                   </div>
-                </div>
+                </li>
               ))}
-            </div>
+            </ul>
+          )}
+
+          {addable.length === 0 && prices.length > 0 && (
+            <p className="mt-3 text-sm text-(--muted)">{t("All active products are already in this deal.")}</p>
           )}
         </Card>
 
         {history.length > 0 && (
-          <Card title="Price history">
-            <Table>
-              <thead>
-                <tr>
-                  <Th>Product</Th>
-                  <Th>Discount</Th>
-                  <Th align="right">Agreed price</Th>
-                  <Th>From</Th>
-                  <Th>To</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {history.map((h) => (
-                  <tr key={h.id}>
-                    <Td>{h.product.name}</Td>
-                    <Td>{describeDiscount(h.discountType, h.discountValue, t)}</Td>
-                    <Td align="right">{formatMoney(h.agreedPrice)}</Td>
-                    <Td>{formatDate(h.validFrom)}</Td>
-                    <Td>{h.validTo ? formatDate(h.validTo) : "-"}</Td>
+          <details className="group rounded-3xl border border-(--line) bg-white">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 text-base font-semibold sm:px-6 [&::-webkit-details-marker]:hidden">
+              <span>{t("Price history")}</span>
+              <span className="rounded-xl border border-(--line) px-3 py-1.5 text-sm font-medium text-(--muted) group-open:border-(--teal) group-open:text-(--teal)">
+                <span className="group-open:hidden">{t("Show")}</span>
+                <span className="hidden group-open:inline">{t("Hide")}</span>
+              </span>
+            </summary>
+            <div className="border-t border-(--line) px-5 py-4 sm:px-6">
+              <Table>
+                <thead>
+                  <tr>
+                    <Th>Product</Th>
+                    <Th>Discount</Th>
+                    <Th align="right">Agreed price</Th>
+                    <Th>From</Th>
+                    <Th>To</Th>
                   </tr>
-                ))}
-              </tbody>
-            </Table>
-          </Card>
+                </thead>
+                <tbody>
+                  {history.map((h) => (
+                    <tr key={h.id}>
+                      <Td>{h.product.name}</Td>
+                      <Td>{describeDiscount(h.discountType, h.discountValue, t)}</Td>
+                      <Td align="right">{formatMoney(h.agreedPrice)}</Td>
+                      <Td>{formatDate(h.validFrom)}</Td>
+                      <Td>{h.validTo ? formatDate(h.validTo) : "-"}</Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            </div>
+          </details>
         )}
       </div>
     </>
