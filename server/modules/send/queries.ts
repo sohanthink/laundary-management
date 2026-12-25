@@ -8,7 +8,7 @@ import { getItemTracking, getProductTracking, itemKey, lastWashingPrices } from 
 
 export async function getSendScreen(hotelId: string | undefined) {
   await requirePermission("send:create");
-  const empty = { hotel: null, rows: [], itemRows: [], due: 0 };
+  const empty = { hotel: null, rows: [], extraRows: [], itemRows: [], due: 0 };
   if (!hotelId) return empty;
 
   const hotel = await db.hotel.findUnique({ where: { id: hotelId } });
@@ -42,6 +42,22 @@ export async function getSendScreen(hotelId: string | undefined) {
       atHotel: atHotel.get(p.productId) ?? 0,
     }));
 
+  const inDeal = new Set(rows.map((r) => r.productId));
+  const extraCatalog = await db.product.findMany({
+    where: { isActive: true, ...(inDeal.size > 0 ? { id: { notIn: [...inDeal] } } : {}) },
+    orderBy: [{ category: { name: "asc" } }, { name: "asc" }],
+    select: { id: true, name: true, basePrice: true, photoPath: true, category: { select: { name: true } } },
+  });
+  const extraRows = extraCatalog.map((p) => ({
+    productId: p.id,
+    name: p.name,
+    category: p.category.name,
+    photoPath: p.photoPath,
+    basePrice: p.basePrice,
+    agreedPrice: p.basePrice,
+    atHotel: atHotel.get(p.id) ?? 0,
+  }));
+
   // Wash theirs: the same base product list (not a hotel-specific profile list).
   const itemRows = catalog.map((p) => {
     const key = itemKey(p.id, p.name);
@@ -56,7 +72,7 @@ export async function getSendScreen(hotelId: string | undefined) {
     };
   });
 
-  return { hotel, rows, itemRows, due };
+  return { hotel, rows, extraRows, itemRows, due };
 }
 
 const sendInclude = {

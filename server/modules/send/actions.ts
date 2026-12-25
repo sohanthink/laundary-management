@@ -86,12 +86,16 @@ export async function createSend(_: ActionState, formData: FormData): Promise<Ac
       if (!hotel || !hotel.isActive) throw new BusinessError("Hotel not found or inactive.");
 
       const deal = new Map((await activePrices(tx, hotel.id)).map((p) => [p.productId, p]));
+      const extras = await tx.product.findMany({
+        where: { id: { in: lines.map((l) => l.productId) }, isActive: true },
+      });
+      const extraById = new Map(extras.map((p) => [p.id, p]));
       const pricedLines = lines.map((line) => {
-        const price = deal.get(line.productId);
-        if (!price || !price.product.isActive) {
-          throw new BusinessError("A product is not in this hotel's deal. Reload the page.");
-        }
-        return { line, price };
+        const dealPrice = deal.get(line.productId);
+        if (dealPrice?.product.isActive) return { line, price: dealPrice };
+        const product = extraById.get(line.productId);
+        if (!product) throw new BusinessError("A product is not available. Reload the page.");
+        return { line, price: { product, agreedPrice: product.basePrice } };
       });
 
       // Washing price for the hotel's own pieces is typed at the time of sending.

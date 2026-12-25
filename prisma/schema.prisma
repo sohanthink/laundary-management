@@ -143,6 +143,7 @@ model Product {
   stockMovements StockMovement[]
   sendLines      SendLine[]
   hotelItems     HotelItemMovement[]
+  counterLines   CounterSaleLine[]
 
   @@unique([categoryId, name])
 }
@@ -181,8 +182,9 @@ model Customer {
   photoPath String?
   createdAt DateTime @default(now())
 
-  user   User    @relation(fields: [userId], references: [id])
-  hotels Hotel[]
+  user    User            @relation(fields: [userId], references: [id])
+  hotels  Hotel[]
+  walkIn  WalkInCustomer?
 }
 
 model Hotel {
@@ -418,13 +420,18 @@ model CounterItem {
 
 // Found again by phone number; the name is optional.
 model WalkInCustomer {
-  id        String   @id @default(cuid())
-  phone     String   @unique
-  name      String?
-  createdAt DateTime @default(now())
+  id                   String   @id @default(cuid())
+  phone                String   @unique
+  name                 String?
+  email                String?
+  address              String?
+  notes                String?
+  convertedCustomerId  String?  @unique
+  createdAt            DateTime @default(now())
 
-  sales    CounterSale[]
-  payments CounterPayment[]
+  convertedCustomer Customer?        @relation(fields: [convertedCustomerId], references: [id])
+  sales             CounterSale[]
+  payments          CounterPayment[]
 }
 
 model CounterSale {
@@ -450,14 +457,16 @@ model CounterSaleLine {
   id            String         @id @default(cuid())
   saleId        String
   counterItemId String?
+  productId     String?
   itemName      String
   service       CounterService
   quantity      Int
   unitPrice     Int
   lineTotal     Int
 
-  sale CounterSale  @relation(fields: [saleId], references: [id], onDelete: Cascade)
-  item CounterItem? @relation(fields: [counterItemId], references: [id], onDelete: SetNull)
+  sale    CounterSale  @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  item    CounterItem? @relation(fields: [counterItemId], references: [id], onDelete: SetNull)
+  product Product?     @relation(fields: [productId], references: [id], onDelete: SetNull)
 }
 
 // Due for a walk-in customer = active sales - active payments.

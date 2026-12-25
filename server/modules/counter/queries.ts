@@ -21,7 +21,17 @@ export async function getCounterDues(client: Client, customerIds?: string[]) {
 
 export async function getCounterScreen(phone: string | undefined) {
   await requirePermission("send:create");
-  const items = await db.counterItem.findMany({ where: { isActive: true }, orderBy: { name: "asc" } });
+  const items = await db.product.findMany({
+    where: { isActive: true },
+    orderBy: [{ category: { name: "asc" } }, { name: "asc" }],
+    select: {
+      id: true,
+      name: true,
+      photoPath: true,
+      basePrice: true,
+      category: { select: { name: true } },
+    },
+  });
   const normalized = phone ? normalizePhone(phone) : "";
   const customer = normalized ? await db.walkInCustomer.findUnique({ where: { phone: normalized } }) : null;
   const due = customer ? ((await getCounterDues(db, [customer.id])).get(customer.id) ?? 0) : 0;
@@ -68,9 +78,18 @@ export async function getCounterSale(saleId: string) {
   return { sale, due };
 }
 
-export async function getCounterItems() {
-  await requirePermission("catalog:manage");
-  return db.counterItem.findMany({ orderBy: { name: "asc" } });
+export async function getWalkInCustomer(id: string) {
+  await requirePermission("admin:access");
+  const customer = await db.walkInCustomer.findUnique({
+    where: { id },
+    include: {
+      convertedCustomer: { include: { hotels: true, user: true } },
+      sales: { orderBy: { createdAt: "desc" }, take: 20 },
+    },
+  });
+  if (!customer) return null;
+  const due = (await getCounterDues(db, [customer.id])).get(customer.id) ?? 0;
+  return { customer, due };
 }
 
 /** Counter takings in a period, for Today / Overview / yearly reports. No auth check. */

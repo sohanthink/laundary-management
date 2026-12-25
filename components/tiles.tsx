@@ -37,5 +37,5 @@ export async function Tile({ href, label, icon: Icon, tone = "default", hint }: 
 }
 
 export function TileGrid({ children }: { children: React.ReactNode }) {
-  return <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">{children}</div>;
+  return <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">{children}</div>;
 }

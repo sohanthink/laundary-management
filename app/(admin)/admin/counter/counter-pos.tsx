@@ -1,6 +1,7 @@
 "use client";
 
 import { Banknote, Minus, NotebookPen, Phone, Plus, Trash2, X } from "lucide-react";
+import Link from "next/link";
 import { startTransition, useActionState, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useT } from "@/components/i18n-provider";
 import { BAR_BUTTON } from "@/components/pos/bar";
@@ -12,14 +13,15 @@ import { Sheet } from "@/components/pos/sheet";
 import { FormMessage } from "@/components/ui/action-form";
 import { Button } from "@/components/ui/button";
 import { inputClass } from "@/components/ui/field";
+import { CategoryGrid } from "@/components/pos/category-grid";
 import { applyPhoneKey, counterUnitPrice, isValidPhone, type CounterServiceType } from "@/server/counter";
 import type { ActionState } from "@/server/forms";
 import { formatMoney, isMoneyInput, toCents } from "@/server/money";
 import { createCounterSale, lookupCounterCustomer } from "@/server/modules/counter/actions";
 
-type Item = { id: string; name: string; washIronPrice: number };
+type Item = { id: string; name: string; category: string; photoPath: string | null; washIronPrice: number };
 type Line = { itemId: string; service: CounterServiceType; quantity: number };
-type Customer = { found: boolean; phone: string; name: string; due: number };
+type Customer = { found: boolean; id: string; phone: string; name: string; due: number };
 
 const DRAFT_KEY = "annafi:draft:counter:current";
 const METHODS = ["CASH", "POS", "BANK", "EMPLOYEE"] as const;
@@ -157,6 +159,27 @@ export function CounterPos({ items, initialPhone }: { items: Item[]; initialPhon
     setPadOpen(true);
   }
 
+  function itemCount(itemId: string) {
+    return lines.filter((l) => l.itemId === itemId).reduce((s, l) => s + l.quantity, 0);
+  }
+
+  function toggleIron() {
+    if (selected) {
+      const line = lines.find((l) => lineKey(l) === selected);
+      if (!line) return;
+      const nextService: CounterServiceType = line.service === "IRON_ONLY" ? "WASH_IRON" : "IRON_ONLY";
+      const nextKey = lineKey({ itemId: line.itemId, service: nextService });
+      setLines((current) => {
+        const without = current.filter((l) => lineKey(l) !== selected && lineKey(l) !== nextKey);
+        const existing = current.find((l) => lineKey(l) === nextKey);
+        return [...without, { itemId: line.itemId, service: nextService, quantity: line.quantity + (existing?.quantity ?? 0) }];
+      });
+      setSelected(nextKey);
+      return;
+    }
+    setService((s) => (s === "IRON_ONLY" ? "WASH_IRON" : "IRON_ONLY"));
+  }
+
   function onKey(key: string) {
     if (phoneOnPad) {
       changePhone((current) => applyPhoneKey(current, key));
@@ -176,6 +199,7 @@ export function CounterPos({ items, initialPhone }: { items: Item[]; initialPhon
     setNote("");
     setPhone("");
     setName("");
+    setService("WASH_IRON");
     nameFromLookup.current = false;
     setCustomer(null);
     clearDraft(DRAFT_KEY);
@@ -205,26 +229,6 @@ export function CounterPos({ items, initialPhone }: { items: Item[]; initialPhon
 
   return (
     <div className="flex flex-col gap-4 pb-28">
-      <div className="flex flex-wrap items-center gap-3">
-        <div role="tablist" aria-label={t("Service")} className="inline-flex rounded-2xl border-2 border-(--line) bg-white p-1">
-          {(["WASH_IRON", "IRON_ONLY"] as const).map((s) => (
-            <button
-              key={s}
-              type="button"
-              role="tab"
-              aria-selected={service === s}
-              onClick={() => setService(s)}
-              className={`h-14 min-w-40 rounded-xl px-5 text-lg font-bold transition ${
-                service === s ? (s === "IRON_ONLY" ? "bg-amber-500 text-white" : "bg-(--teal) text-white") : "text-(--ink) hover:bg-(--paper)"
-              }`}
-            >
-              {t(SERVICE_TEXT[s])}
-            </button>
-          ))}
-        </div>
-        <span className="text-sm text-(--muted)">{t("Iron only is half price.")}</span>
-      </div>
-
       <div className="grid gap-4 md:grid-cols-[minmax(240px,320px)_1fr]">
         <section className="order-2 flex flex-col rounded-3xl border border-(--line) bg-white md:order-1" aria-label={t("Counter list")}>
           <div className="space-y-2 border-b border-(--line) p-3">
@@ -248,11 +252,18 @@ export function CounterPos({ items, initialPhone }: { items: Item[]; initialPhon
               <p className="rounded-xl bg-(--paper) px-3 py-2 text-sm text-(--muted)">{t("Searching...")}</p>
             ) : (
               customer && (
-                <p className={`rounded-xl px-3 py-2 text-sm font-medium ${customer.found ? "bg-(--paper)" : "bg-sky-50 text-sky-900"}`}>
-                  {customer.found
-                    ? `${t("Returning customer")} · ${t("Due")} ${formatMoney(customer.due)}`
-                    : t("New customer: saved when you confirm.")}
-                </p>
+                <div className={`rounded-xl px-3 py-2 text-sm font-medium ${customer.found ? "bg-(--paper)" : "bg-sky-50 text-sky-900"}`}>
+                  <p>
+                    {customer.found
+                      ? `${t("Returning customer")} · ${t("Due")} ${formatMoney(customer.due)}`
+                      : t("New customer: saved when you confirm.")}
+                  </p>
+                  {customer.found && customer.id && (
+                    <Link href={`/admin/counter/customers/${customer.id}`} className="mt-1 inline-block text-(--teal) hover:underline">
+                      {t("Open profile")}
+                    </Link>
+                  )}
+                </div>
               )
             )}
             <input
@@ -308,24 +319,26 @@ export function CounterPos({ items, initialPhone }: { items: Item[]; initialPhon
         <section className="order-1 min-w-0 md:order-2">
           {items.length === 0 ? (
             <p className="rounded-2xl border border-dashed border-(--line) bg-white p-8 text-center text-(--muted)">
-              {t("No counter items yet. Add them in Setup > Counter prices.")}
+              {t("No products yet. Add products under Catalog.")}
             </p>
           ) : (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(124px,1fr))] gap-2">
-              {items.map((item) => {
+            <CategoryGrid
+              items={items}
+              renderItem={(item) => {
                 const key = lineKey({ itemId: item.id, service });
                 return (
                   <ProductTile
                     key={item.id}
                     name={item.name}
                     price={formatMoney(counterUnitPrice(item.washIronPrice, service))}
-                    count={countOf(key)}
-                    selected={selected === key}
+                    photoPath={item.photoPath}
+                    count={itemCount(item.id)}
+                    selected={selected === key || selected === lineKey({ itemId: item.id, service: service === "IRON_ONLY" ? "WASH_IRON" : "IRON_ONLY" })}
                     onTap={() => tap(item.id)}
                   />
                 );
-              })}
-            </div>
+              }}
+            />
           )}
         </section>
 
@@ -371,7 +384,7 @@ export function CounterPos({ items, initialPhone }: { items: Item[]; initialPhon
         </FloatingKeypad>
 
       <div className="no-print fixed inset-x-0 bottom-0 z-20 border-t border-(--line) bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-2 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex w-full flex-wrap items-center gap-2 px-4 py-3 sm:px-6 lg:w-[95%] lg:px-0">
           <Button size="lg" variant="secondary" className={BAR_BUTTON} onClick={() => setSheet("payment")}>
             <Banknote className="size-5" aria-hidden />
             {t("Payment")}
@@ -381,6 +394,17 @@ export function CounterPos({ items, initialPhone }: { items: Item[]; initialPhon
             <NotebookPen className="size-5" aria-hidden />
             {t("Note")}
           </Button>
+          <Button
+            size="lg"
+            variant={(selectedLine?.service ?? service) === "IRON_ONLY" ? "dark" : "secondary"}
+            className={BAR_BUTTON}
+            onClick={toggleIron}
+          >
+            {t("Iron only")}
+          </Button>
+          {(selectedLine?.service ?? service) === "IRON_ONLY" && (
+            <span className="text-sm text-(--muted)">{t("Iron only is half price.")}</span>
+          )}
           <CalculatorButton open={padOpen} onClick={() => setPadOpen((v) => !v)} />
           {!phoneOk && (pieces > 0 || paid > 0) && <span className="text-sm font-medium text-red-600">{t("Type the customer's phone number")}</span>}
           <div className="ml-auto flex gap-2">

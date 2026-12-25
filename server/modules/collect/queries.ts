@@ -7,7 +7,7 @@ import { getItemTracking, getProductTracking, itemKey, lastChargedPrices } from 
 
 export async function getCollectScreen(hotelId: string | undefined) {
   await requirePermission("return:create");
-  const empty = { hotel: null, rows: [], itemRows: [], due: 0 };
+  const empty = { hotel: null, rows: [], itemRows: [], usualProductIds: [] as string[], due: 0 };
   if (!hotelId) return empty;
 
   const hotel = await db.hotel.findUnique({ where: { id: hotelId } });
@@ -59,5 +59,5 @@ export async function getCollectScreen(hotelId: string | undefined) {
     };
   });
 
-  return { hotel, rows, itemRows, due };
+  return { hotel, rows, itemRows, usualProductIds: deal.map((p) => p.productId), due };
 }

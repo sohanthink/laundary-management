@@ -20,12 +20,18 @@ export default async function CounterPage({ searchParams }: PageProps<"/admin/co
         <h1 className="text-3xl font-semibold tracking-tight text-(--ink) sm:text-4xl">{t("Counter (walk-in customers)")}</h1>
         <div className="flex gap-2">
           <LinkButton href="/admin/counter/customers">Walk-in customers</LinkButton>
-          <LinkButton href="/admin/counter/prices">Counter prices</LinkButton>
+          <LinkButton href="/admin/products">Products</LinkButton>
         </div>
       </div>
       <ClientOnly>
         <CounterPos
-          items={items.map((i) => ({ id: i.id, name: i.name, washIronPrice: i.washIronPrice }))}
+          items={items.map((i) => ({
+            id: i.id,
+            name: i.name,
+            category: i.category.name,
+            photoPath: i.photoPath,
+            washIronPrice: i.basePrice,
+          }))}
           initialPhone={typeof phone === "string" ? phone : undefined}
         />
       </ClientOnly>

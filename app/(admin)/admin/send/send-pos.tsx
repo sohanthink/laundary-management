@@ -70,11 +70,13 @@ function cents(value: string) {
 export function SendPos({
   hotel,
   rows,
+  extraRows,
   itemRows,
   due,
 }: {
   hotel: { id: string; name: string };
   rows: Row[];
+  extraRows: Row[];
   itemRows: ItemRow[];
   due: number;
 }) {
@@ -85,11 +87,29 @@ export function SendPos({
   const [draft] = useState(() => loadDraft<SendDraft>(storageKey));
   const [restored, setRestored] = useState(draft !== null);
 
-  const [tileMode, setTileMode] = useState<TileMode>(rows.length > 0 ? "linen" : "wash");
+  const [tileMode, setTileMode] = useState<TileMode>(rows.length > 0 || extraRows.length > 0 ? "linen" : "wash");
   const [qty, setQty] = useState<Record<string, number>>(draft?.qty ?? {});
   const [extra, setExtra] = useState<Record<string, string>>(draft?.extra ?? {});
   const [itemQty, setItemQty] = useState<Record<string, number>>(draft?.itemQty ?? {});
   const [itemPrice, setItemPrice] = useState<Record<string, string>>(draft?.itemPrice ?? {});
+  const dealIds = useMemo(() => new Set(rows.map((r) => r.productId)), [rows]);
+  const usualWash = useMemo(
+    () => itemRows.filter((r) => (r.productId && dealIds.has(r.productId)) || r.withUs > 0),
+    [itemRows, dealIds],
+  );
+  const restoredNeedsAll =
+    extraRows.some((r) => (draft?.qty[r.productId] ?? 0) > 0) ||
+    itemRows.some((r) => (draft?.itemQty[r.key] ?? 0) > 0 && !(r.productId && dealIds.has(r.productId)) && r.withUs === 0);
+  const [showAll, setShowAll] = useState(restoredNeedsAll || (rows.length === 0 && usualWash.length === 0));
+  const linenRows = showAll
+    ? [...rows, ...extraRows]
+    : rows.length > 0
+      ? [...rows, ...extraRows.filter((r) => (qty[r.productId] ?? 0) > 0)]
+      : extraRows;
+  const washRows = useMemo(() => {
+    if (showAll || usualWash.length === 0) return itemRows;
+    return itemRows.filter((r) => usualWash.some((u) => u.key === r.key) || (itemQty[r.key] ?? 0) > 0);
+  }, [showAll, usualWash, itemRows, itemQty]);
   const [warning, setWarning] = useState("");
   const [selected, setSelected] = useState<Selected>(null);
   const [padMode, setPadMode] = useState<PadMode>("qty");
@@ -107,7 +127,7 @@ export function SendPos({
   const totals = useMemo(
     () =>
       calculateSend(
-        rows.map((r) => ({
+        linenRows.map((r) => ({
           basePrice: r.basePrice,
           agreedPrice: r.agreedPrice,
           extraPerPiece: cents(extra[r.productId] ?? ""),
@@ -119,10 +139,10 @@ export function SendPos({
           quantity: itemQty[r.key] ?? 0,
         })),
       ),
-    [rows, itemRows, qty, extra, itemQty, itemPrice, whole],
+    [linenRows, itemRows, qty, extra, itemQty, itemPrice, whole],
   );
 
-  const productLines = rows.map((r, i) => ({ row: r, line: totals.lines[i] })).filter((x) => x.line.quantity > 0);
+  const productLines = linenRows.map((r, i) => ({ row: r, line: totals.lines[i] })).filter((x) => x.line.quantity > 0);
   const itemLines = itemRows
     .map((r, i) => ({ row: r, line: totals.itemLines[i] }))
     .filter((x) => x.line.quantity > 0);
@@ -226,7 +246,7 @@ export function SendPos({
     formData.set("hotelId", hotel.id);
     formData.set(
       "lines",
-      JSON.stringify(rows.map((r) => ({ productId: r.productId, quantity: qty[r.productId] ?? 0, extraPerPiece: extra[r.productId] ?? "" }))),
+      JSON.stringify(linenRows.map((r) => ({ productId: r.productId, quantity: qty[r.productId] ?? 0, extraPerPiece: extra[r.productId] ?? "" }))),
     );
     formData.set(
       "items",
@@ -250,7 +270,7 @@ export function SendPos({
 
   const selectedName =
     selected?.kind === "product"
-      ? rows.find((r) => r.productId === selected.id)?.name
+      ? linenRows.find((r) => r.productId === selected.id)?.name
       : itemRows.find((r) => r.key === selected?.id)?.name;
 
   return (
@@ -343,7 +363,7 @@ export function SendPos({
 
         <section className="order-1 min-w-0 space-y-3 md:order-2">
           <div className="flex flex-wrap gap-2" role="tablist">
-            {rows.length > 0 && (
+            {linenRows.length > 0 && (
               <TabButton active={tileMode === "linen"} onClick={() => setTileMode("linen")}>
                 {t("Your linen")}
               </TabButton>
@@ -351,16 +371,27 @@ export function SendPos({
             <TabButton active={tileMode === "wash"} onClick={() => setTileMode("wash")}>
               {t("Wash")}
             </TabButton>
+            {(extraRows.length > 0 || itemRows.length > usualWash.length) && (
+              <button
+                type="button"
+                onClick={() => setShowAll((v) => !v)}
+                className={`min-h-12 rounded-xl border-2 px-3 text-sm font-semibold ${
+                  showAll ? "border-(--teal) bg-(--teal-soft) text-(--ink)" : "border-(--line) bg-white text-(--ink) hover:border-(--teal)"
+                }`}
+              >
+                {showAll ? t("Show hotel products") : t("Show all products")}
+              </button>
+            )}
           </div>
 
           {tileMode === "wash" ? (
-            itemRows.length === 0 ? (
+            washRows.length === 0 ? (
               <p className="rounded-2xl border border-dashed border-(--line) bg-white p-8 text-center text-(--muted)">
                 {t("No products yet. Add products under Catalog.")}
               </p>
             ) : (
               <CategoryGrid
-                items={itemRows}
+                items={washRows}
                 renderItem={(r) => (
                   <ProductTile
                     key={r.key}
@@ -377,7 +408,7 @@ export function SendPos({
             )
           ) : (
             <CategoryGrid
-              items={rows}
+              items={linenRows}
               renderItem={(r) => (
                 <ProductTile
                   key={r.productId}
@@ -458,7 +489,7 @@ export function SendPos({
       </FloatingKeypad>
 
       <div className="no-print fixed inset-x-0 bottom-0 z-20 border-t border-(--line) bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-2 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex w-full flex-wrap items-center gap-2 px-4 py-3 sm:px-6 lg:w-[95%] lg:px-0">
           <Link href="/admin/send" className={`${buttonClass("secondary", "lg")} ${BAR_BUTTON}`}>
             <Building2 className="size-5" aria-hidden />
             {t("Hotel")}

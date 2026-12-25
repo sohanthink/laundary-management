@@ -64,7 +64,11 @@ export default async function WalkInCustomersPage({ searchParams }: PageProps<"/
                       {c.phone}
                     </Link>
                   </Td>
-                  <Td>{c.name ?? ""}</Td>
+                  <Td>
+                    <Link href={`/admin/counter/customers/${c.id}`} className="font-medium hover:text-(--teal)">
+                      {c.name || t("Open profile")}
+                    </Link>
+                  </Td>
                   <Td>{c.lastVisit ? formatDate(c.lastVisit) : "-"}</Td>
                   <Td align="right" className={`font-semibold ${c.due > 0 ? "text-amber-700" : ""}`}>
                     {formatMoney(c.due)}

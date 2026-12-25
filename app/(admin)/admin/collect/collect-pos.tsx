@@ -38,11 +38,13 @@ export function CollectPos({
   hotel,
   rows,
   itemRows,
+  usualProductIds,
   due,
 }: {
   hotel: { id: string; name: string };
   rows: Row[];
   itemRows: ItemRow[];
+  usualProductIds: string[];
   due: number;
 }) {
   const t = useT();
@@ -53,6 +55,16 @@ export function CollectPos({
   const [rejected, setRejected] = useState<Record<string, number>>(draft?.rejected ?? {});
   const [creditEdits, setCreditEdits] = useState<Record<string, string>>(draft?.creditEdits ?? {});
   const [itemQty, setItemQty] = useState<Record<string, number>>(draft?.itemQty ?? {});
+  const usualIds = new Set(usualProductIds);
+  const usualWash = itemRows.filter((r) => (r.productId && usualIds.has(r.productId)) || r.withUs > 0);
+  const restoredNeedsAll = itemRows.some(
+    (r) => (draft?.itemQty[r.key] ?? 0) > 0 && !(r.productId && usualIds.has(r.productId)) && r.withUs === 0,
+  );
+  const [showAll, setShowAll] = useState(restoredNeedsAll || usualWash.length === 0);
+  const washRows =
+    showAll || usualWash.length === 0
+      ? itemRows
+      : itemRows.filter((r) => usualWash.some((u) => u.key === r.key) || (itemQty[r.key] ?? 0) > 0);
   const [mode, setMode] = useState<Mode>(rows.length > 0 ? "returned" : "items");
   const [selected, setSelected] = useState<Selected>(null);
   const [padMode, setPadMode] = useState<"qty" | "credit">("qty");
@@ -283,14 +295,26 @@ export function CollectPos({
               ))}
           </div>
 
+          {mode === "items" && itemRows.length > usualWash.length && usualWash.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowAll((v) => !v)}
+              className={`min-h-12 w-fit rounded-xl border-2 px-3 text-sm font-semibold ${
+                showAll ? "border-(--teal) bg-(--teal-soft) text-(--ink)" : "border-(--line) bg-white text-(--ink) hover:border-(--teal)"
+              }`}
+            >
+              {showAll ? t("Show hotel products") : t("Show all products")}
+            </button>
+          )}
+
           {mode === "items" ? (
-            itemRows.length === 0 ? (
+            washRows.length === 0 ? (
               <p className="rounded-2xl border border-dashed border-(--line) bg-white p-8 text-center text-(--muted)">
                 {t("No products yet. Add products under Catalog.")}
               </p>
             ) : (
               <CategoryGrid
-                items={itemRows}
+                items={washRows}
                 renderItem={(r) => (
                   <ProductTile
                     key={r.key}
@@ -387,7 +411,7 @@ export function CollectPos({
       </FloatingKeypad>
 
       <div className="no-print fixed inset-x-0 bottom-0 z-20 border-t border-(--line) bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-2 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex w-full flex-wrap items-center gap-2 px-4 py-3 sm:px-6 lg:w-[95%] lg:px-0">
           <Link href="/admin/collect" className={`${buttonClass("secondary", "lg")} ${BAR_BUTTON}`}>
             <Building2 className="size-5" aria-hidden />
             {t("Hotel")}
