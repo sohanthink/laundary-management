@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { AutoPrint } from "@/components/auto-print";
 import { PrintButton } from "@/components/print-button";
 import { ReceiptPaper, ReceiptRow, ReceiptTotals } from "@/components/receipt";
 import { ActionForm } from "@/components/ui/action-form";
@@ -19,9 +20,10 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getT())("Counter receipt") };
 }
 
-export default async function CounterReceiptPage({ params }: PageProps<"/admin/counter/[id]">) {
+export default async function CounterReceiptPage({ params, searchParams }: PageProps<"/admin/counter/[id]">) {
   const t = await getT();
   const { id } = await params;
+  const { saved } = await searchParams;
   const [result, company] = await Promise.all([getCounterSale(id), getCompany()]);
   if (!result) notFound();
   const { sale, due } = result;
@@ -29,6 +31,7 @@ export default async function CounterReceiptPage({ params }: PageProps<"/admin/c
 
   return (
     <div className="space-y-4">
+      <AutoPrint enabled={Boolean(saved)} />
       <div className="no-print flex flex-wrap items-center gap-2">
         <LinkButton href="/admin/counter" variant="primary" size="lg">
           New order

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { AutoPrint } from "@/components/auto-print";
 import { PrintButton } from "@/components/print-button";
 import { SendReceipt } from "@/components/send-receipt";
 import { ActionForm } from "@/components/ui/action-form";
@@ -24,6 +25,7 @@ export default async function SendReceiptPage({ params, searchParams }: PageProp
 
   return (
     <>
+      <AutoPrint enabled={Boolean(saved)} />
       <PageHeader
         title="Send receipt"
         description={

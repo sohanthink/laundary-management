@@ -140,7 +140,7 @@ export async function createCounterSale(_: ActionState, formData: FormData): Pro
   }
 
   revalidateAll();
-  if (saleId) redirect(`/admin/counter/${saleId}`);
+  if (saleId) redirect(`/admin/counter/${saleId}?saved=1`);
   return {
     ok: true,
     message: (await getT())("Payment of {amount} recorded.", { amount: formatMoney(input.paymentAmount) }),

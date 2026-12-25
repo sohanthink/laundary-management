@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 export function ReceiptPaper({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
     <article
-      className={`receipt mx-auto w-full max-w-sm rounded-2xl border border-(--line) bg-white p-5 font-mono text-sm print:max-w-[72mm] print:rounded-none print:border-0 print:p-0 ${className}`}
+      className={`receipt mx-auto w-full max-w-sm rounded-2xl border border-(--line) bg-white p-5 font-mono text-sm print:max-w-[var(--receipt-print-width,72mm)] print:rounded-none print:border-0 print:p-0 ${className}`}
     >
       {children}
     </article>

@@ -40,3 +40,18 @@ body {
     background: white !important;
   }
 }
+
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+}
+
+html[data-paper="80mm"] {
+  --receipt-print-width: 72mm;
+}
+
+html[data-paper="58mm"] {
+  --receipt-print-width: 48mm;
+}

@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google";
 import { I18nProvider } from "@/components/i18n-provider";
+import { PrinterProvider } from "@/components/printer-provider";
 import { getLocale } from "@/server/i18n";
+import { getPrinter } from "@/server/modules/settings/printer";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -30,14 +32,18 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const locale = await getLocale();
+  const printer = await getPrinter();
   return (
     <html
       lang={locale}
       className={`${geistSans.variable} ${geistMono.variable} ${instrumentSerif.variable} h-full antialiased`}
+      data-paper={printer.paper}
     >
       {/* Browser extensions (e.g. ColorZilla) add attributes to <body> before React loads. */}
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
-        <I18nProvider locale={locale}>{children}</I18nProvider>
+        <I18nProvider locale={locale}>
+          <PrinterProvider value={printer}>{children}</PrinterProvider>
+        </I18nProvider>
       </body>
     </html>
   );

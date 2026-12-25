@@ -56,7 +56,7 @@ export const SECTIONS: Record<SectionKey, { label: string; tiles: TileDef[] }> =
       { href: "/admin/products/categories", label: "Categories", icon: Tags, hint: "Create these first" },
       { href: "/admin/products", label: "Products", icon: Shirt, hint: "Base prices" },
       { href: "/admin/hotels", label: "Hotel prices", icon: Users, hint: "Open a hotel, then Prices" },
-      { href: "/admin/settings", label: "Company details", icon: Building2, hint: "Shown on invoices" },
+      { href: "/admin/settings", label: "Settings", icon: Building2, hint: "Company and printer" },
     ],
   },
   system: {
