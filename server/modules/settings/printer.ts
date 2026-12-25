@@ -1,7 +1,10 @@
 import "server-only";
+import { unstable_cache } from "next/cache";
+import { cache } from "react";
 import { db } from "@/server/db";
 import type { ReceiptPaper } from "@/server/print/escpos";
 import type { PrinterMode, PrinterSettings } from "@/server/print/types";
+import { PRINTER_TAG } from "./cache";
 
 export type { PrinterMode, PrinterSettings };
 
@@ -31,21 +34,29 @@ function asMode(value: string | undefined): PrinterMode {
   return value === "usb" || value === "network" ? value : "browser";
 }
 
+async function loadPrinter(): Promise<PrinterSettings> {
+  const rows = await db.setting.findMany({ where: { key: { startsWith: "printer." } } });
+  const values = new Map(rows.map((r) => [r.key, r.value]));
+  const port = Number(values.get("printer.port") || DEFAULTS.port);
+  return {
+    name: values.get("printer.name") ?? "",
+    paper: asPaper(values.get("printer.paper")),
+    mode: asMode(values.get("printer.mode")),
+    host: values.get("printer.host") ?? "",
+    port: Number.isInteger(port) && port > 0 && port < 65536 ? port : DEFAULTS.port,
+    autoPrint: values.get("printer.autoPrint") === "yes",
+  };
+}
+
+const readCachedPrinter = unstable_cache(loadPrinter, ["shop-printer"], {
+  tags: [PRINTER_TAG],
+});
+
 /** Shop printer settings. Safe to call from layouts; falls back if the database is unavailable. */
-export async function getPrinter(): Promise<PrinterSettings> {
+export const getPrinter = cache(async (): Promise<PrinterSettings> => {
   try {
-    const rows = await db.setting.findMany({ where: { key: { startsWith: "printer." } } });
-    const values = new Map(rows.map((r) => [r.key, r.value]));
-    const port = Number(values.get("printer.port") || DEFAULTS.port);
-    return {
-      name: values.get("printer.name") ?? "",
-      paper: asPaper(values.get("printer.paper")),
-      mode: asMode(values.get("printer.mode")),
-      host: values.get("printer.host") ?? "",
-      port: Number.isInteger(port) && port > 0 && port < 65536 ? port : DEFAULTS.port,
-      autoPrint: values.get("printer.autoPrint") === "yes",
-    };
+    return await readCachedPrinter();
   } catch {
     return DEFAULTS;
   }
-}
+});

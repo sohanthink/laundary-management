@@ -2,24 +2,32 @@
 
 import { useState, type ReactNode } from "react";
 
-/** Groups items by category name, sorted A–Z within each group. */
-export function byCategory<T extends { category: string; name: string }>(items: T[]) {
+type GroupedItem = { category: string; name: string; categorySort?: number };
+
+/** Groups items by category, using the shop category order, then A–Z within each group. */
+export function byCategory<T extends GroupedItem>(items: T[]) {
   const map = new Map<string, T[]>();
+  const sorts = new Map<string, number>();
   for (const item of items) {
     const list = map.get(item.category) ?? [];
     list.push(item);
     map.set(item.category, list);
+    const sort = item.categorySort ?? Number.MAX_SAFE_INTEGER;
+    sorts.set(item.category, Math.min(sorts.get(item.category) ?? sort, sort));
   }
   return [...map.entries()]
     .map(([category, group]) => ({
       category,
       items: [...group].sort((a, b) => a.name.localeCompare(b.name)),
     }))
-    .sort((a, b) => a.category.localeCompare(b.category));
+    .sort((a, b) => {
+      const byOrder = (sorts.get(a.category) ?? Number.MAX_SAFE_INTEGER) - (sorts.get(b.category) ?? Number.MAX_SAFE_INTEGER);
+      return byOrder !== 0 ? byOrder : a.category.localeCompare(b.category);
+    });
 }
 
 /** Category buttons; only the selected category’s products are shown. */
-export function CategoryGrid<T extends { category: string; name: string }>({
+export function CategoryGrid<T extends GroupedItem>({
   items,
   renderItem,
 }: {

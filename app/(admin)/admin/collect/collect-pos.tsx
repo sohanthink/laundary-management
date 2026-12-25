@@ -6,7 +6,7 @@ import { startTransition, useActionState, useState } from "react";
 import { useT } from "@/components/i18n-provider";
 import { BAR_BUTTON } from "@/components/pos/bar";
 import { CategoryGrid } from "@/components/pos/category-grid";
-import { clearDraft, draftKey, loadDraft, useSaveDraft } from "@/components/pos/draft";
+import { clearDraft, draftKey, useHydratedDraft, useIsClient, useSaveDraft } from "@/components/pos/draft";
 import { CalculatorButton, FloatingKeypad } from "@/components/pos/floating-keypad";
 import { applyKey, Keypad } from "@/components/pos/keypad";
 import { ModeToggle } from "@/components/pos/mode-toggle";
@@ -19,9 +19,9 @@ import type { ActionState } from "@/server/forms";
 import { formatMoney, isMoneyInput, toCents, toMoneyInput } from "@/server/money";
 import { collectFromHotel } from "@/server/modules/collect/actions";
 
-type Row = { productId: string; name: string; category: string; photoPath: string | null; atHotel: number; creditPrice: number };
+type Row = { productId: string; name: string; category: string; categorySort: number; photoPath: string | null; atHotel: number; creditPrice: number };
 /** Base-catalog product the hotel is handing over to wash. */
-type ItemRow = { key: string; productId: string | null; name: string; category: string; photoPath: string | null; withUs: number };
+type ItemRow = { key: string; productId: string | null; name: string; category: string; categorySort: number; photoPath: string | null; withUs: number };
 
 type Mode = "returned" | "rejected" | "items";
 
@@ -49,18 +49,14 @@ export function CollectPos({
 }) {
   const t = useT();
   const storageKey = draftKey("collect", hotel.id);
-  const [draft] = useState(() => loadDraft<CollectDraft>(storageKey));
-  const [restored, setRestored] = useState(draft !== null);
-  const [returned, setReturned] = useState<Record<string, number>>(draft?.returned ?? {});
-  const [rejected, setRejected] = useState<Record<string, number>>(draft?.rejected ?? {});
-  const [creditEdits, setCreditEdits] = useState<Record<string, string>>(draft?.creditEdits ?? {});
-  const [itemQty, setItemQty] = useState<Record<string, number>>(draft?.itemQty ?? {});
+  const [restored, setRestored] = useState(false);
+  const [returned, setReturned] = useState<Record<string, number>>({});
+  const [rejected, setRejected] = useState<Record<string, number>>({});
+  const [creditEdits, setCreditEdits] = useState<Record<string, string>>({});
+  const [itemQty, setItemQty] = useState<Record<string, number>>({});
   const usualIds = new Set(usualProductIds);
   const usualWash = itemRows.filter((r) => (r.productId && usualIds.has(r.productId)) || r.withUs > 0);
-  const restoredNeedsAll = itemRows.some(
-    (r) => (draft?.itemQty[r.key] ?? 0) > 0 && !(r.productId && usualIds.has(r.productId)) && r.withUs === 0,
-  );
-  const [showAll, setShowAll] = useState(restoredNeedsAll || usualWash.length === 0);
+  const [showAll, setShowAll] = useState(usualWash.length === 0);
   const washRows =
     showAll || usualWash.length === 0
       ? itemRows
@@ -71,7 +67,26 @@ export function CollectPos({
   const [padOpen, setPadOpen] = useState(false);
   const [buffer, setBuffer] = useState("");
   const [noteOpen, setNoteOpen] = useState(false);
-  const [note, setNote] = useState(draft?.note ?? "");
+  const [note, setNote] = useState("");
+  const storedDraft = useHydratedDraft<CollectDraft>(storageKey);
+  const clientReady = useIsClient();
+  const [draftApplied, setDraftApplied] = useState(false);
+  if (clientReady && !draftApplied) {
+    setDraftApplied(true);
+    if (storedDraft) {
+      setReturned(storedDraft.returned ?? {});
+      setRejected(storedDraft.rejected ?? {});
+      setCreditEdits(storedDraft.creditEdits ?? {});
+      setItemQty(storedDraft.itemQty ?? {});
+      setNote(storedDraft.note ?? "");
+      setRestored(true);
+      const needsAll = itemRows.some(
+        (r) => (storedDraft.itemQty?.[r.key] ?? 0) > 0 && !(r.productId && usualIds.has(r.productId)) && r.withUs === 0,
+      );
+      if (needsAll) setShowAll(true);
+    }
+  }
+  const draftsReady = clientReady && draftApplied;
 
   function reset() {
     setReturned({});
@@ -112,6 +127,7 @@ export function CollectPos({
     { returned, rejected, creditEdits, itemQty, note } satisfies CollectDraft,
     backPieces + itemPieces > 0 && !pending,
     state,
+    draftsReady,
   );
 
   function countOf(target: Selected) {

@@ -21,28 +21,32 @@ export async function getCounterDues(client: Client, customerIds?: string[]) {
 
 export async function getCounterScreen(phone: string | undefined) {
   await requirePermission("send:create");
-  const items = await db.product.findMany({
-    where: { isActive: true },
-    orderBy: [{ category: { name: "asc" } }, { name: "asc" }],
-    select: {
-      id: true,
-      name: true,
-      photoPath: true,
-      basePrice: true,
-      category: { select: { name: true } },
-    },
-  });
   const normalized = phone ? normalizePhone(phone) : "";
-  const customer = normalized ? await db.walkInCustomer.findUnique({ where: { phone: normalized } }) : null;
-  const due = customer ? ((await getCounterDues(db, [customer.id])).get(customer.id) ?? 0) : 0;
-  const recent = customer
-    ? await db.counterSale.findMany({
-        where: { customerId: customer.id },
-        orderBy: { createdAt: "desc" },
-        take: 5,
-        select: { id: true, number: true, total: true, status: true, createdAt: true },
-      })
-    : [];
+  const [items, customer] = await Promise.all([
+    db.product.findMany({
+      where: { isActive: true },
+      orderBy: [{ category: { sortOrder: "asc" } }, { name: "asc" }],
+      select: {
+        id: true,
+        name: true,
+        photoPath: true,
+        basePrice: true,
+        category: { select: { name: true, sortOrder: true } },
+      },
+    }),
+    normalized ? db.walkInCustomer.findUnique({ where: { phone: normalized } }) : Promise.resolve(null),
+  ]);
+  const [due, recent] = customer
+    ? await Promise.all([
+        getCounterDues(db, [customer.id]).then((dues) => dues.get(customer.id) ?? 0),
+        db.counterSale.findMany({
+          where: { customerId: customer.id },
+          orderBy: { createdAt: "desc" },
+          take: 5,
+          select: { id: true, number: true, total: true, status: true, createdAt: true },
+        }),
+      ])
+    : [0, []];
   return { items, phone: normalized, customer, due, recent };
 }
 

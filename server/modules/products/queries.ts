@@ -6,7 +6,7 @@ import { getProductTracking } from "@/server/modules/tracking/core";
 export async function getCategories() {
   await requirePermission("catalog:manage");
   return db.category.findMany({
-    orderBy: { name: "asc" },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     include: { _count: { select: { products: true } } },
   });
 }
@@ -22,7 +22,7 @@ export async function getProductsWithTracking() {
   const [products, tracks] = await Promise.all([
     db.product.findMany({
       include: { category: true },
-      orderBy: [{ category: { name: "asc" } }, { name: "asc" }],
+      orderBy: [{ category: { sortOrder: "asc" } }, { name: "asc" }],
     }),
     getProductTracking(db),
   ]);
@@ -36,6 +36,6 @@ export async function getActiveProducts() {
   return db.product.findMany({
     where: { isActive: true },
     include: { category: true },
-    orderBy: [{ category: { name: "asc" } }, { name: "asc" }],
+    orderBy: [{ category: { sortOrder: "asc" } }, { name: "asc" }],
   });
 }

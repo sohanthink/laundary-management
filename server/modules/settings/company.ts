@@ -1,5 +1,8 @@
 import "server-only";
+import { unstable_cache } from "next/cache";
+import { cache } from "react";
 import { db } from "@/server/db";
+import { COMPANY_TAG } from "./cache";
 
 export const COMPANY_FIELDS = [
   { key: "company.name", label: "Company name" },
@@ -15,9 +18,15 @@ export const COMPANY_FIELDS = [
 export type CompanyKey = (typeof COMPANY_FIELDS)[number]["key"];
 export type Company = Record<CompanyKey, string>;
 
-/** Company details printed on invoices. No auth check: shown to admin and hotel owners. */
-export async function getCompany(): Promise<Company> {
+async function loadCompany(): Promise<Company> {
   const rows = await db.setting.findMany({ where: { key: { startsWith: "company." } } });
   const values = new Map(rows.map((r) => [r.key, r.value]));
   return Object.fromEntries(COMPANY_FIELDS.map((f) => [f.key, values.get(f.key) ?? ""])) as Company;
 }
+
+const readCachedCompany = unstable_cache(loadCompany, ["shop-company"], {
+  tags: [COMPANY_TAG],
+});
+
+/** Company details printed on invoices. No auth check: shown to admin and hotel owners. */
+export const getCompany = cache(readCachedCompany);

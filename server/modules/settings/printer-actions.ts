@@ -7,6 +7,7 @@ import type { ActionState } from "@/server/forms";
 import { receiptToEscPos } from "@/server/print/escpos";
 import { sendToNetworkPrinter } from "@/server/print/network";
 import { done } from "@/server/modules/shared";
+import { refreshPrinterCache } from "./cache";
 import { getPrinter } from "./printer";
 
 export async function savePrinter(_: ActionState, formData: FormData): Promise<ActionState> {
@@ -32,6 +33,7 @@ export async function savePrinter(_: ActionState, formData: FormData): Promise<A
 
   await db.$transaction(values.map((v) => db.setting.upsert({ where: { key: v.key }, update: { value: v.value }, create: v })));
   await logAudit({ userId: user.id, action: "settings.printer", entity: "Setting", after: values });
+  refreshPrinterCache();
   return done("Printer settings saved.");
 }
 

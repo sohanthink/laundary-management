@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { ClientOnly } from "@/components/pos/client-only";
 import { HotelChooser } from "@/components/pos/hotel-chooser";
 import { getHotelChooserOptions } from "@/server/modules/hotels/queries";
 import { getCollectScreen } from "@/server/modules/collect/queries";
@@ -22,15 +21,13 @@ export default async function CollectPage({ searchParams }: PageProps<"/admin/co
   if (!hotel) return chooser();
 
   return (
-    <ClientOnly>
-      <CollectPos
-        key={hotel.id}
-        hotel={{ id: hotel.id, name: hotel.name }}
-        rows={rows}
-        itemRows={itemRows}
-        usualProductIds={usualProductIds}
-        due={due}
-      />
-    </ClientOnly>
+    <CollectPos
+      key={hotel.id}
+      hotel={{ id: hotel.id, name: hotel.name }}
+      rows={rows}
+      itemRows={itemRows}
+      usualProductIds={usualProductIds}
+      due={due}
+    />
   );
 }

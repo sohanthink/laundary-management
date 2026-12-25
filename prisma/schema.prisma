@@ -124,8 +124,12 @@ model AuditLog {
 model Category {
   id        String    @id @default(cuid())
   name      String    @unique
+  // Shop order on Send, Collect and Counter. Lower numbers appear first.
+  sortOrder Int       @default(0)
   createdAt DateTime  @default(now())
   products  Product[]
+
+  @@index([sortOrder])
 }
 
 model Product {

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { startTransition, useActionState, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useT } from "@/components/i18n-provider";
 import { BAR_BUTTON } from "@/components/pos/bar";
-import { clearDraft, loadDraft, useSaveDraft } from "@/components/pos/draft";
+import { clearDraft, useCoarsePointer, useHydratedDraft, useIsClient, useSaveDraft } from "@/components/pos/draft";
 import { CalculatorButton, FloatingKeypad } from "@/components/pos/floating-keypad";
 import { applyKey, Keypad } from "@/components/pos/keypad";
 import { ProductTile } from "@/components/pos/product-tile";
@@ -19,7 +19,7 @@ import type { ActionState } from "@/server/forms";
 import { formatMoney, isMoneyInput, toCents } from "@/server/money";
 import { createCounterSale, lookupCounterCustomer } from "@/server/modules/counter/actions";
 
-type Item = { id: string; name: string; category: string; photoPath: string | null; washIronPrice: number };
+type Item = { id: string; name: string; category: string; categorySort: number; photoPath: string | null; washIronPrice: number };
 type Line = { itemId: string; service: CounterServiceType; quantity: number };
 type Customer = { found: boolean; id: string; phone: string; name: string; due: number };
 
@@ -43,28 +43,46 @@ function cents(value: string) {
 
 export function CounterPos({ items, initialPhone }: { items: Item[]; initialPhone?: string }) {
   const t = useT();
-  const [draft] = useState(() => loadDraft<CounterDraft>(DRAFT_KEY));
   const [service, setService] = useState<CounterServiceType>("WASH_IRON");
-  const [lines, setLines] = useState<Line[]>(draft?.lines ?? []);
+  const [lines, setLines] = useState<Line[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [buffer, setBuffer] = useState("");
-  const [phone, setPhone] = useState(initialPhone ?? draft?.phone ?? "");
-  const [name, setName] = useState(draft?.name ?? "");
+  const [phone, setPhone] = useState(initialPhone ?? "");
+  const [name, setName] = useState("");
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [looking, startLookup] = useTransition();
   const [sheet, setSheet] = useState<"payment" | "note" | null>(null);
-  const [payment, setPayment] = useState(draft?.payment ?? "");
-  const [method, setMethod] = useState<(typeof METHODS)[number]>(draft?.method ?? "CASH");
-  const [note, setNote] = useState(draft?.note ?? "");
+  const [payment, setPayment] = useState("");
+  const [method, setMethod] = useState<(typeof METHODS)[number]>("CASH");
+  const [note, setNote] = useState("");
   const phoneRef = useRef<HTMLInputElement>(null);
   const [lookupTick, setLookupTick] = useState(0);
   // True while the name was filled in by a phone match (not typed by hand).
   const nameFromLookup = useRef(false);
   // While true, the number pad types the phone number instead of a quantity.
-  const [phoneOnPad, setPhoneOnPad] = useState(() => !(initialPhone ?? draft?.phone));
-  const [padOpen, setPadOpen] = useState(() => !(initialPhone ?? draft?.phone));
+  const [phoneOnPad, setPhoneOnPad] = useState(!initialPhone);
+  const [padOpen, setPadOpen] = useState(!initialPhone);
   // On a tablet the phone is typed on the number pad, so the on-screen keyboard stays closed.
-  const [touch] = useState(() => window.matchMedia("(pointer: coarse)").matches);
+  const touch = useCoarsePointer();
+  const storedDraft = useHydratedDraft<CounterDraft>(DRAFT_KEY);
+  const clientReady = useIsClient();
+  const [draftApplied, setDraftApplied] = useState(false);
+  if (clientReady && !draftApplied) {
+    setDraftApplied(true);
+    if (storedDraft) {
+      setLines(storedDraft.lines ?? []);
+      if (!initialPhone) setPhone(storedDraft.phone ?? "");
+      setName(storedDraft.name ?? "");
+      setPayment(storedDraft.payment ?? "");
+      setMethod(storedDraft.method ?? "CASH");
+      setNote(storedDraft.note ?? "");
+      if (initialPhone || storedDraft.phone) {
+        setPhoneOnPad(false);
+        setPadOpen(false);
+      }
+    }
+  }
+  const draftsReady = clientReady && draftApplied;
 
   // An order goes to its receipt page; a payment-only entry stays here and refreshes the due.
   const [state, action, pending] = useActionState(async (prev: ActionState, formData: FormData) => {
@@ -90,7 +108,13 @@ export function CounterPos({ items, initialPhone }: { items: Item[]; initialPhon
   const paid = cents(payment);
   const previousDue = customer?.due ?? 0;
 
-  useSaveDraft(DRAFT_KEY, { lines, phone, name, note, payment, method } satisfies CounterDraft, (pieces > 0 || paid > 0) && !pending, state);
+  useSaveDraft(
+    DRAFT_KEY,
+    { lines, phone, name, note, payment, method } satisfies CounterDraft,
+    (pieces > 0 || paid > 0) && !pending,
+    state,
+    draftsReady,
+  );
 
   function lookup() {
     setLookupTick((n) => n + 1);

@@ -7,9 +7,13 @@ import { UploadError } from "@/server/uploads";
 /** An error whose message is safe to show to the user. */
 export class BusinessError extends Error {}
 
-/** Refresh every page so numbers (stock, due) are never stale after a write. */
+/**
+ * Refresh shop screens after a write so dues, stock and receipts stay correct.
+ * Public pages are left alone. Language changes still revalidate the whole app.
+ */
 export function revalidateAll() {
-  revalidatePath("/", "layout");
+  revalidatePath("/admin", "layout");
+  revalidatePath("/portal", "layout");
 }
 
 export function done(message: string): ActionState {

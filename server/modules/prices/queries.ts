@@ -9,7 +9,7 @@ export function activePrices(client: Client, hotelId: string) {
   return client.hotelPrice.findMany({
     where: { hotelId, validTo: null },
     include: { product: { include: { category: true } } },
-    orderBy: [{ product: { category: { name: "asc" } } }, { product: { name: "asc" } }],
+    orderBy: [{ product: { category: { sortOrder: "asc" } } }, { product: { name: "asc" } }],
   });
 }
 

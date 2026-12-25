@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { ClientOnly } from "@/components/pos/client-only";
 import { LinkButton } from "@/components/ui/link-button";
 import { getT } from "@/server/i18n";
 import { getCounterScreen } from "@/server/modules/counter/queries";
@@ -23,18 +22,17 @@ export default async function CounterPage({ searchParams }: PageProps<"/admin/co
           <LinkButton href="/admin/products">Products</LinkButton>
         </div>
       </div>
-      <ClientOnly>
-        <CounterPos
-          items={items.map((i) => ({
-            id: i.id,
-            name: i.name,
-            category: i.category.name,
-            photoPath: i.photoPath,
-            washIronPrice: i.basePrice,
-          }))}
-          initialPhone={typeof phone === "string" ? phone : undefined}
-        />
-      </ClientOnly>
+      <CounterPos
+        items={items.map((i) => ({
+          id: i.id,
+          name: i.name,
+          category: i.category.name,
+          categorySort: i.category.sortOrder,
+          photoPath: i.photoPath,
+          washIronPrice: i.basePrice,
+        }))}
+        initialPhone={typeof phone === "string" ? phone : undefined}
+      />
     </div>
   );
 }

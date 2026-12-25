@@ -5,6 +5,7 @@ import { requirePermission } from "@/server/auth/dal";
 import { db } from "@/server/db";
 import type { ActionState } from "@/server/forms";
 import { done } from "@/server/modules/shared";
+import { refreshCompanyCache } from "./cache";
 import { COMPANY_FIELDS } from "./company";
 
 export async function saveCompany(_: ActionState, formData: FormData): Promise<ActionState> {
@@ -19,5 +20,6 @@ export async function saveCompany(_: ActionState, formData: FormData): Promise<A
     ),
   );
   await logAudit({ userId: user.id, action: "settings.company", entity: "Setting", after: values });
+  refreshCompanyCache();
   return done("Company details saved.");
 }

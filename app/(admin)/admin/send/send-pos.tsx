@@ -6,7 +6,7 @@ import { startTransition, useActionState, useMemo, useState } from "react";
 import { useT } from "@/components/i18n-provider";
 import { BAR_BUTTON } from "@/components/pos/bar";
 import { CategoryGrid } from "@/components/pos/category-grid";
-import { clearDraft, draftKey, loadDraft, useSaveDraft } from "@/components/pos/draft";
+import { clearDraft, draftKey, useHydratedDraft, useIsClient, useSaveDraft } from "@/components/pos/draft";
 import { CalculatorButton, FloatingKeypad } from "@/components/pos/floating-keypad";
 import { applyKey, Keypad } from "@/components/pos/keypad";
 import { ModeToggle } from "@/components/pos/mode-toggle";
@@ -23,6 +23,7 @@ type Row = {
   productId: string;
   name: string;
   category: string;
+  categorySort: number;
   photoPath: string | null;
   basePrice: number;
   agreedPrice: number;
@@ -34,6 +35,7 @@ type ItemRow = {
   productId: string | null;
   name: string;
   category: string;
+  categorySort: number;
   photoPath: string | null;
   withUs: number;
   lastPrice: number | null;
@@ -84,23 +86,19 @@ export function SendPos({
   const [state, action, pending] = useActionState(createSend, undefined);
 
   const storageKey = draftKey("send", hotel.id);
-  const [draft] = useState(() => loadDraft<SendDraft>(storageKey));
-  const [restored, setRestored] = useState(draft !== null);
+  const [restored, setRestored] = useState(false);
 
   const [tileMode, setTileMode] = useState<TileMode>(rows.length > 0 || extraRows.length > 0 ? "linen" : "wash");
-  const [qty, setQty] = useState<Record<string, number>>(draft?.qty ?? {});
-  const [extra, setExtra] = useState<Record<string, string>>(draft?.extra ?? {});
-  const [itemQty, setItemQty] = useState<Record<string, number>>(draft?.itemQty ?? {});
-  const [itemPrice, setItemPrice] = useState<Record<string, string>>(draft?.itemPrice ?? {});
+  const [qty, setQty] = useState<Record<string, number>>({});
+  const [extra, setExtra] = useState<Record<string, string>>({});
+  const [itemQty, setItemQty] = useState<Record<string, number>>({});
+  const [itemPrice, setItemPrice] = useState<Record<string, string>>({});
   const dealIds = useMemo(() => new Set(rows.map((r) => r.productId)), [rows]);
   const usualWash = useMemo(
     () => itemRows.filter((r) => (r.productId && dealIds.has(r.productId)) || r.withUs > 0),
     [itemRows, dealIds],
   );
-  const restoredNeedsAll =
-    extraRows.some((r) => (draft?.qty[r.productId] ?? 0) > 0) ||
-    itemRows.some((r) => (draft?.itemQty[r.key] ?? 0) > 0 && !(r.productId && dealIds.has(r.productId)) && r.withUs === 0);
-  const [showAll, setShowAll] = useState(restoredNeedsAll || (rows.length === 0 && usualWash.length === 0));
+  const [showAll, setShowAll] = useState(rows.length === 0 && usualWash.length === 0);
   const linenRows = showAll
     ? [...rows, ...extraRows]
     : rows.length > 0
@@ -118,11 +116,36 @@ export function SendPos({
   const [sheet, setSheet] = useState<"discount" | "payment" | "note" | null>(null);
 
   const priceText = (r: ItemRow) => itemPrice[r.key] ?? (r.lastPrice !== null ? toMoneyInput(r.lastPrice) : "");
-  const [whole, setWhole] = useState(draft?.whole ?? "");
-  const [reason, setReason] = useState(draft?.reason ?? "");
-  const [payment, setPayment] = useState(draft?.payment ?? "");
-  const [method, setMethod] = useState<(typeof METHODS)[number]>(draft?.method ?? "CASH");
-  const [note, setNote] = useState(draft?.note ?? "");
+  const [whole, setWhole] = useState("");
+  const [reason, setReason] = useState("");
+  const [payment, setPayment] = useState("");
+  const [method, setMethod] = useState<(typeof METHODS)[number]>("CASH");
+  const [note, setNote] = useState("");
+  const storedDraft = useHydratedDraft<SendDraft>(storageKey);
+  const clientReady = useIsClient();
+  const [draftApplied, setDraftApplied] = useState(false);
+  if (clientReady && !draftApplied) {
+    setDraftApplied(true);
+    if (storedDraft) {
+      setQty(storedDraft.qty ?? {});
+      setExtra(storedDraft.extra ?? {});
+      setItemQty(storedDraft.itemQty ?? {});
+      setItemPrice(storedDraft.itemPrice ?? {});
+      setWhole(storedDraft.whole ?? "");
+      setReason(storedDraft.reason ?? "");
+      setPayment(storedDraft.payment ?? "");
+      setMethod(storedDraft.method ?? "CASH");
+      setNote(storedDraft.note ?? "");
+      setRestored(true);
+      const needsAll =
+        extraRows.some((r) => (storedDraft.qty?.[r.productId] ?? 0) > 0) ||
+        itemRows.some(
+          (r) => (storedDraft.itemQty?.[r.key] ?? 0) > 0 && !(r.productId && dealIds.has(r.productId)) && r.withUs === 0,
+        );
+      if (needsAll) setShowAll(true);
+    }
+  }
+  const draftsReady = clientReady && draftApplied;
 
   const totals = useMemo(
     () =>
@@ -155,6 +178,7 @@ export function SendPos({
     { qty, extra, itemQty, itemPrice, whole, reason, payment, method, note } satisfies SendDraft,
     pieces > 0 && !pending,
     state,
+    draftsReady,
   );
 
   function select(next: Selected, mode: PadMode = "qty") {

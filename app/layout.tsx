@@ -31,8 +31,7 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const locale = await getLocale();
-  const printer = await getPrinter();
+  const [locale, printer] = await Promise.all([getLocale(), getPrinter()]);
   return (
     <html
       lang={locale}
